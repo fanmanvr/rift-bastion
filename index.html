@@ -3,75 +3,55 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-    <meta name="theme-color" content="#07121b" />
-    <meta name="description" content="Rift Bastion — a tabletop tower defense game for Meta Quest and the web." />
-    <title>Rift Bastion — Outpost 09</title>
+    <meta name="theme-color" content="#15140f" />
+    <meta name="description" content="Fanman VR — defend the tower with bow and arrow." />
+    <title>Fanman VR — Tower Watch</title>
     <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" />
     <link rel="stylesheet" href="style.css" />
     <script type="importmap">
-      {
-        "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"
-        }
-      }
+      {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}
     </script>
     <script type="module" src="src/game.js"></script>
   </head>
   <body>
-    <main id="game" aria-label="Rift Bastion tower defense game">
-      <canvas id="view" aria-label="Three-dimensional game board"></canvas>
+    <main id="game" aria-label="Fanman VR Tower Watch">
+      <canvas id="view" aria-label="First-person view from the tower"></canvas>
       <div class="vignette" aria-hidden="true"></div>
       <header class="topbar">
-        <a class="brand" href="#" aria-label="Rift Bastion home">
-          <span class="brand-mark"><span></span><span></span><span></span></span>
-          <span class="brand-copy"><strong>RIFT<span> / </span>BASTION</strong><small>OUTPOST 09 <i>•</i> FRONTIER DEFENSE</small></span>
+        <a class="brand" href="#" aria-label="Fanman VR Tower Watch">
+          <span class="brand-mark">FV</span><span class="brand-copy"><strong>FANMAN<span> VR</span></strong><small>TOWER WATCH <i>•</i> WESTERN FRONTIER</small></span>
         </a>
         <div class="top-metrics">
-          <div class="metric lives-metric"><span class="metric-icon heart">♥</span><div><small>CORE INTEGRITY</small><strong id="lives">20</strong></div><div class="pips" id="life-pips"></div></div>
-          <div class="metric credits-metric"><span class="metric-icon coin">◈</span><div><small>ALLOY CREDITS</small><strong id="credits">180</strong></div></div>
-          <div class="metric wave-metric"><span class="metric-icon wave-icon">◒</span><div><small>SECTOR / WAVE</small><strong><span id="wave">01</span><em id="wave-state">STANDBY</em></strong></div></div>
+          <div class="metric"><span class="metric-icon heart">♥</span><div><small>TOWER HEALTH</small><strong id="lives">20</strong></div><div class="pips" id="life-pips"></div></div>
+          <div class="metric wave-metric"><span class="metric-icon">◷</span><div><small>RAID / WAVE</small><strong><span id="wave">01</span><em id="wave-state">READY</em></strong></div></div>
+          <div class="metric"><span class="metric-icon arrow-icon">➶</span><div><small>ARROWS</small><strong id="arrows">∞</strong></div></div>
         </div>
-        <div class="top-actions"><button class="icon-button sound-button" id="sound-toggle" title="Toggle sound" aria-label="Toggle sound">♫</button><button class="icon-button help-button" id="help-button" title="Controls" aria-label="Show controls">?</button></div>
+        <div class="top-actions"><button class="icon-button" id="sound-toggle" title="Toggle sound" aria-label="Toggle sound">♫</button><button class="icon-button" id="help-button" title="Controls" aria-label="Show controls">?</button></div>
       </header>
-      <section class="objective-chip"><span class="status-dot"></span><div><small>MISSION</small><strong>Keep the rift core alive</strong></div><span class="objective-sep"></span><span class="objective-copy">Build a defense. Stop the swarm.</span></section>
-      <div class="scene-hint" id="scene-hint"><span class="hint-key">LMB</span><span>SELECT TILE</span><b>·</b><span>PLACE TOWER</span><b>·</b><span>PROTECT THE CORE</span></div>
-      <aside class="shop-panel" aria-label="Tower armory">
-        <div class="panel-topline"><div><span class="eyebrow">FIELD ARMORY</span><h1>Choose your defense</h1></div><span class="build-tag"><i></i> BUILD</span></div>
-        <div class="tower-list">
-          <button class="tower-card active" data-tower="pulse" type="button">
-            <span class="tower-art pulse-art"><i></i><b></b></span><span class="tower-info"><strong>Pulse turret</strong><small>Fast fire <span>·</span> balanced</small><em><i>◈</i> 65</em></span><span class="select-mark">1</span>
-          </button>
-          <button class="tower-card" data-tower="mortar" type="button">
-            <span class="tower-art mortar-art"><i></i><b></b></span><span class="tower-info"><strong>Arc mortar</strong><small>Heavy blast <span>·</span> splash</small><em><i>◈</i> 110</em></span><span class="select-mark">2</span>
-          </button>
-          <button class="tower-card" data-tower="cryo" type="button">
-            <span class="tower-art cryo-art"><i></i><b></b></span><span class="tower-info"><strong>Frost beacon</strong><small>Chills targets <span>·</span> control</small><em><i>◈</i> 85</em></span><span class="select-mark">3</span>
-          </button>
-        </div>
-        <div class="selection-actions" id="selection-actions" hidden>
-          <div class="selection-copy"><span class="eyebrow">TOWER SELECTED</span><strong id="selected-name">Pulse turret</strong><small id="selected-level">LEVEL 1</small></div>
-          <button class="action-button upgrade-button" id="upgrade-button" type="button"><span>↑ UPGRADE</span><strong id="upgrade-cost">80 ◈</strong></button>
-          <button class="action-button sell-button" id="sell-button" type="button">SELL +32 ◈</button>
-        </div>
-        <div class="armory-footer"><span class="build-status"><i></i><span id="build-status-text">PULSE TURRET SELECTED</span></span><span class="shortcuts"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> QUICK SELECT</span></div>
+      <section class="objective-chip"><span class="status-dot"></span><div><small>DEFENDER</small><strong>Fanman VR <i>•</i> North watchtower</strong></div></section>
+      <div class="scene-hint" id="scene-hint"><span class="hint-key">MOUSE</span><span>LOOK AROUND</span><b>·</b><span>CLICK TO SHOOT</span><b>·</b><span>SPACE: NEXT WAVE</span></div>
+      <aside class="weapon-panel" aria-label="Current bow and next upgrade">
+        <div class="weapon-header"><div><span class="eyebrow">YOUR WEAPON</span><h1 id="weapon-name">Rough training bow</h1></div><span class="weapon-level" id="weapon-level">I</span></div>
+        <div class="weapon-readout"><div class="bow-silhouette"><i></i><b></b></div><div><small>ARROW IMPACT</small><strong><span id="weapon-damage">24</span><em> DAMAGE</em></strong></div><div class="weapon-divider"></div><div class="arrow-kind"><small>ARROWHEAD</small><strong id="arrow-kind">Flint</strong></div></div>
+        <div class="next-weapon"><span class="upgrade-glint">✦</span><div><small id="upgrade-label">NEXT WAVE UPGRADE</small><strong id="next-weapon">Hunting bow</strong></div><span class="upgrade-arrow">→</span></div>
       </aside>
       <aside class="wave-panel" aria-label="Wave controls">
-        <div class="incoming"><span class="radar"><i></i><b></b></span><span><small id="wave-label">NEXT INBOUND</small><strong id="wave-count">Wave 01</strong></span></div>
-        <div class="wave-buttons"><button class="launch-button" id="launch-wave" type="button"><span class="launch-icon">▶</span><span><strong>Launch wave</strong><small>THE SWARM IS WAITING</small></span><kbd>SPACE</kbd></button><button class="speed-button" id="speed-button" type="button" aria-label="Toggle game speed"><strong>1×</strong><small>SPEED</small></button></div>
+        <div class="incoming"><span class="radar"><i></i><b></b></span><span><small id="wave-label">RAIDERS SPOTTED</small><strong id="wave-count">Wave 01</strong></span></div>
+        <button class="launch-button" id="launch-wave" type="button"><span class="launch-icon">▶</span><span><strong>Start wave</strong><small>THE GATE IS HOLDING</small></span><kbd>SPACE</kbd></button>
       </aside>
+      <div class="reticle" aria-hidden="true"><i></i><b></b></div>
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
       <div class="modal-backdrop" id="modal" hidden>
         <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
           <button class="modal-close" id="modal-close" aria-label="Close">×</button>
-          <span class="eyebrow" id="modal-kicker">FIELD GUIDE</span><h2 id="modal-title">Hold the line.</h2>
-          <p id="modal-copy">Pick a tower, place it beside the road, then send in the next wave. Your defenses aim automatically.</p>
-          <div class="guide-steps"><div><kbd>1</kbd><span><strong>Choose a tower</strong><small>Spend credits in the armory.</small></span></div><div><kbd>2</kbd><span><strong>Place your defense</strong><small>Click a clear tile beside the road.</small></span></div><div><kbd>3</kbd><span><strong>Survive each wave</strong><small>Upgrade or sell towers anytime.</small></span></div></div>
-          <button class="modal-ok" id="modal-ok" type="button">BACK TO OUTPOST</button>
+          <span class="eyebrow" id="modal-kicker">DEFENDER'S FIELD GUIDE</span><h2 id="modal-title">The tower is yours.</h2>
+          <p id="modal-copy">You are Fanman VR, posted on the North Watchtower. Raiders are coming up the road. Keep the gate intact.</p>
+          <div class="guide-steps"><div><kbd>1</kbd><span><strong>Find your target</strong><small>Move the mouse, or aim with your right controller.</small></span></div><div><kbd>2</kbd><span><strong>Loose an arrow</strong><small>Click or squeeze the right trigger.</small></span></div><div><kbd>3</kbd><span><strong>Raise a better bow</strong><small>Survive the wave to receive your next weapon.</small></span></div></div>
+          <button class="modal-ok" id="modal-ok" type="button">TAKE THE WATCH</button>
         </section>
       </div>
-      <footer class="footer"><span><b>●</b> DEFENSE GRID ONLINE</span><span>WEBXR ENABLED <i>·</i> DESKTOP <kbd>V</kbd> / QUEST TRIGGER</span></footer>
+      <footer class="footer"><span><b>●</b> NORTH WATCHTOWER <i>·</i> FOG LINE 1.8 KM</span><span>WEBXR <i>·</i> DESKTOP CLICK / QUEST RIGHT TRIGGER</span></footer>
     </main>
   </body>
 </html>

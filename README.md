@@ -1,27 +1,17 @@
-# Rift Bastion
+# Fanman VR — Tower Watch
 
-A tiny three.js tower defense game designed for desktop and Meta Quest Browser.
+A first-person three.js tower-defense game. Play as Fanman VR, posted on the North Watchtower with a bow and a road full of raiders.
 
-## Play online
+## Play
 
-Open <https://fanmanvr.github.io/rift-bastion/> in a desktop browser or in Meta Quest Browser.
-
-## Play locally
-
-On Windows, run `./serve.ps1` from PowerShell, then open <http://localhost:5173>.
-The page loads three.js r188 from jsDelivr, so the computer needs an internet connection.
-
-For Meta Quest, open the secure GitHub Pages link after deployment. WebXR needs a
-secure page; a regular `http://192.168...` address usually cannot start immersive VR.
-Desktop localhost is treated as secure by the browser, but the headset's own
-`localhost` is the headset itself.
+- Desktop: <http://localhost:5173/> while the local server is running.
+- Meta Quest: <https://fanmanvr.github.io/rift-bastion/>. The HTTPS site supports immersive WebXR.
 
 ## Controls
 
-- Choose a tower card, then tap/click an empty tile beside the road to build.
-- Select one of your towers to upgrade it or sell it back for credits.
-- Launch a wave when you're ready. Towers aim and fire automatically.
-- In Quest, use either controller's ray and trigger to select shop cards and tiles.
-- Press `V` to enter VR from a desktop browser, or use the Enter VR button.
+- Click the game view to capture the mouse; move to aim and click to loose an arrow. Press Escape to release the mouse.
+- In Quest, aim with the right controller and squeeze its trigger to fire. The left controller holds your bow.
+- Start each raid with the on-screen button or Space.
+- Survive a wave to automatically earn the next bow and a stronger arrowhead.
 
-No build step is required. `serve.ps1` starts a small static server on port 5173.
+On Windows, run `./serve.ps1` in PowerShell to start the local server. The browser loads three.js r188 from jsDelivr.

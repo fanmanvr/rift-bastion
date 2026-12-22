@@ -3,1014 +3,499 @@ import { VRButton } from 'three/addons/webxr/VRButton.js';
 
 const canvas = document.querySelector('#view');
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#08141d');
-scene.fog = new THREE.FogExp2('#08141d', 0.014);
+scene.fog = new THREE.Fog(0xc1ad87, 66, 150);
 
-const camera = new THREE.PerspectiveCamera(43, 1, 0.1, 150);
-camera.position.set(10.4, 12.7, 11.7);
-camera.lookAt(0, 0.35, 0);
+function makeSky(){
+  const c=document.createElement('canvas');c.width=2048;c.height=1024;const ctx=c.getContext('2d');
+  const g=ctx.createLinearGradient(0,0,0,c.height);g.addColorStop(0,'#687d80');g.addColorStop(.34,'#94a19a');g.addColorStop(.52,'#e2c397');g.addColorStop(.68,'#c7a67d');g.addColorStop(1,'#83745c');ctx.fillStyle=g;ctx.fillRect(0,0,c.width,c.height);
+  for(let i=0;i<42;i++){const x=Math.random()*c.width,y=210+Math.random()*260,rx=100+Math.random()*250,ry=12+Math.random()*35;const cloud=ctx.createRadialGradient(x,y,2,x,y,rx);cloud.addColorStop(0,`rgba(244,232,206,${.035+Math.random()*.035})`);cloud.addColorStop(1,'rgba(244,232,206,0)');ctx.fillStyle=cloud;ctx.beginPath();ctx.ellipse(x,y,rx,ry,Math.random()*.1,0,Math.PI*2);ctx.fill();}
+  const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;texture.mapping=THREE.EquirectangularReflectionMapping;scene.background=texture;
+}
+makeSky();
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.8));
-renderer.setSize(window.innerWidth, window.innerHeight, false);
+const playerRig = new THREE.Group();
+playerRig.position.set(0, 3.48, 0);
+scene.add(playerRig);
+const camera = new THREE.PerspectiveCamera(76, 1, 0.06, 190);
+camera.position.set(0, 1.63, 0);
+camera.rotation.order = 'YXZ';
+camera.rotation.x = -0.075;
+playerRig.add(camera);
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.65));
+renderer.setSize(innerWidth, innerHeight, false);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.28;
+renderer.toneMappingExposure = 1.18;
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 
-scene.add(new THREE.HemisphereLight(0x9bcdd5, 0x18212b, 2.0));
-const keyLight = new THREE.DirectionalLight(0xe5f5ff, 3.6);
-keyLight.position.set(-7, 12, 8);
-keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(1536, 1536);
-keyLight.shadow.camera.left = -8;
-keyLight.shadow.camera.right = 8;
-keyLight.shadow.camera.top = 9;
-keyLight.shadow.camera.bottom = -8;
-keyLight.shadow.camera.near = 1;
-keyLight.shadow.camera.far = 32;
-keyLight.shadow.bias = -0.0005;
-scene.add(keyLight);
-const coolFill = new THREE.DirectionalLight(0x62bcce, 1.1);
-coolFill.position.set(8, 4, -6);
-scene.add(coolFill);
-
-const boardSpace = new THREE.Group();
-scene.add(boardSpace);
+scene.add(new THREE.HemisphereLight(0xd9ddcd, 0x594c36, 2.05));
+const sun = new THREE.DirectionalLight(0xffe0ac, 3.5);
+sun.position.set(-26, 37, -30);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -38;
+sun.shadow.camera.right = 38;
+sun.shadow.camera.top = 34;
+sun.shadow.camera.bottom = -34;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 105;
+sun.shadow.bias = -0.00035;
+sun.shadow.normalBias = 0.025;
+scene.add(sun);
+const warmBounce = new THREE.DirectionalLight(0xb6c3b2, 1.1);
+warmBounce.position.set(19, 12, 18);
+scene.add(warmBounce);
 
 const ui = {
-  credits: document.querySelector('#credits'), lives: document.querySelector('#lives'), wave: document.querySelector('#wave'),
+  health: document.querySelector('#lives'), pips: document.querySelector('#life-pips'), wave: document.querySelector('#wave'),
   waveState: document.querySelector('#wave-state'), waveLabel: document.querySelector('#wave-label'), waveCount: document.querySelector('#wave-count'),
-  launch: document.querySelector('#launch-wave'), speed: document.querySelector('#speed-button'), toast: document.querySelector('#toast'),
-  status: document.querySelector('#build-status-text'), selection: document.querySelector('#selection-actions'),
-  selectedName: document.querySelector('#selected-name'), selectedLevel: document.querySelector('#selected-level'),
-  upgradeCost: document.querySelector('#upgrade-cost'), upgrade: document.querySelector('#upgrade-button'), sell: document.querySelector('#sell-button'),
-  modal: document.querySelector('#modal'), modalTitle: document.querySelector('#modal-title'), modalKicker: document.querySelector('#modal-kicker'),
-  modalCopy: document.querySelector('#modal-copy'), modalOk: document.querySelector('#modal-ok'),
+  arrows: document.querySelector('#arrows'), weaponName: document.querySelector('#weapon-name'), weaponLevel: document.querySelector('#weapon-level'),
+  weaponDamage: document.querySelector('#weapon-damage'), arrowKind: document.querySelector('#arrow-kind'), nextWeapon: document.querySelector('#next-weapon'),
+  upgradeLabel: document.querySelector('#upgrade-label'), launch: document.querySelector('#launch-wave'), toast: document.querySelector('#toast'),
+  modal: document.querySelector('#modal'), modalTitle: document.querySelector('#modal-title'), modalKicker: document.querySelector('#modal-kicker'), modalCopy: document.querySelector('#modal-copy'), modalOk: document.querySelector('#modal-ok'),
 };
 
-const GRID = 9;
-const CELL = 0.9;
-const PATH_POINTS = [
-  [-4, -4], [-3, -4], [-2, -4], [-2, -3], [-2, -2], [-1, -2], [0, -2], [1, -2],
-  [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-2, 1], [-3, 1], [-3, 2], [-3, 3],
-  [-2, 3], [-1, 3], [0, 3], [1, 3], [2, 3], [3, 3], [4, 3], [4, 4],
+const WEAPONS = [
+  { name: 'Rough training bow', arrow: 'Flint point', damage: 24, speed: 49, draw: 0.92, color: 0x886441 },
+  { name: 'Hunting bow', arrow: 'Iron point', damage: 37, speed: 56, draw: 1.08, color: 0x91643b },
+  { name: 'Yew longbow', arrow: 'Bodkin point', damage: 52, speed: 63, draw: 1.2, color: 0x795034 },
+  { name: 'Recurve warbow', arrow: 'Forged broadhead', damage: 71, speed: 71, draw: 1.31, color: 0x68442e },
+  { name: 'Composite warbow', arrow: 'Hardened bodkin', damage: 94, speed: 78, draw: 1.43, color: 0x59402c },
+  { name: 'English warbow', arrow: 'Tempered steel', damage: 122, speed: 87, draw: 1.58, color: 0x493527 },
+  { name: 'Master bow', arrow: 'Armour-piercing head', damage: 154, speed: 96, draw: 1.72, color: 0x3c3126 },
 ];
-const pathKeys = new Set(PATH_POINTS.map(([x, z]) => `${x},${z}`));
-const route = PATH_POINTS.map(([x, z]) => new THREE.Vector3(x * CELL, 0.27, z * CELL));
-const routeLength = [0];
-for (let i = 1; i < route.length; i++) routeLength[i] = routeLength[i - 1] + route[i].distanceTo(route[i - 1]);
-const totalRouteLength = routeLength.at(-1);
+const PATH = [
+  new THREE.Vector3(-12, 0, -45), new THREE.Vector3(-5, 0, -41), new THREE.Vector3(7, 0, -36),
+  new THREE.Vector3(9, 0, -28), new THREE.Vector3(-7, 0, -23), new THREE.Vector3(-10, 0, -17),
+  new THREE.Vector3(5, 0, -13), new THREE.Vector3(7, 0, -9), new THREE.Vector3(-2, 0, -7),
+  new THREE.Vector3(0, 0, -4.4),
+];
+const pathCurve = new THREE.CatmullRomCurve3(PATH, false, 'centripetal', 0.4);
+const pathLength = pathCurve.getLength();
 
-const TOWER_DATA = {
-  pulse: { name: 'Pulse turret', cost: 65, color: 0x65f1d6, glow: 0x31d5c0, damage: 18, range: 2.5, cooldown: 0.55, speed: 9.5, splash: 0 },
-  mortar: { name: 'Arc mortar', cost: 110, color: 0xffb772, glow: 0xef8653, damage: 43, range: 3.05, cooldown: 1.65, speed: 6.2, splash: 0.86 },
-  cryo: { name: 'Frost beacon', cost: 85, color: 0x9dc2ff, glow: 0x659aff, damage: 10, range: 2.7, cooldown: 0.9, speed: 10.5, splash: 0 },
+const state = {
+  health: 20, wave: 1, weaponIndex: 0, kills: 0, phase: 'ready', spawnLeft: 0, spawnClock: 0,
+  enemies: [], arrows: [], sparks: [], controllers: [], rightController: null, leftController: null,
+  desktopPitch: -0.075, desktopYaw: 0, lastTime: 0, toastTimeout: null, audioOn: true, audio: null,
+  shotsThisWave: 0, hitsThisWave: 0,
 };
 
-const game = {
-  credits: 180,
-  lives: 20,
-  wave: 1,
-  phase: 'standby',
-  spawnLeft: 0,
-  spawnTimer: 0,
-  waveKills: 0,
-  speed: 1,
-  buildType: 'pulse',
-  selectedTower: null,
-  towers: [],
-  enemies: [],
-  shots: [],
-  sparks: [],
-  cells: [],
-  hoverCell: null,
-  audioEnabled: true,
-  audio: null,
-  toastTimer: null,
-};
-
-function standard(color, roughness = 0.6, metalness = 0.12, emissive = 0x000000, emissiveIntensity = 0) {
-  return new THREE.MeshStandardMaterial({ color, roughness, metalness, emissive, emissiveIntensity });
+function mat(color, roughness = 0.78, metalness = 0, options = {}) {
+  return new THREE.MeshStandardMaterial({ color, roughness, metalness, ...options });
 }
-
-function addMesh(parent, geometry, material, position, { cast = true, receive = true, name = '' } = {}) {
+function add(parent, geometry, material, position, cast = true, receive = true) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(...position);
   mesh.castShadow = cast;
   mesh.receiveShadow = receive;
-  if (name) mesh.name = name;
   parent.add(mesh);
   return mesh;
 }
-
-function makeStarfield() {
-  const positions = [];
-  const colors = [];
-  for (let i = 0; i < 850; i++) {
-    const radius = 32 + Math.random() * 62;
-    const y = (Math.random() - 0.37) * radius;
-    const angle = Math.random() * Math.PI * 2;
-    const ring = Math.sqrt(Math.max(0, radius * radius - y * y));
-    positions.push(Math.cos(angle) * ring, y, Math.sin(angle) * ring);
-    const tint = Math.random();
-    colors.push(0.47 + tint * 0.32, 0.68 + tint * 0.22, 0.72 + tint * 0.25);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  const stars = new THREE.Points(geometry, new THREE.PointsMaterial({ size: 0.095, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: 0.7 }));
-  scene.add(stars);
-
-  const moon = new THREE.Mesh(new THREE.SphereGeometry(5.5, 42, 34), standard(0x34475c, 0.93, 0.02, 0x101b31, 0.25));
-  moon.position.set(-20, 12, -29);
-  scene.add(moon);
-  const halo = new THREE.Mesh(new THREE.TorusGeometry(7.5, 0.035, 8, 130), new THREE.MeshBasicMaterial({ color: 0x82aeb8, transparent: true, opacity: 0.23 }));
-  halo.position.copy(moon.position);
-  halo.rotation.set(1.13, 0.2, -0.27);
-  scene.add(halo);
-}
-
-makeStarfield();
-
-function makeBoard() {
-  const underlay = standard(0x13232c, 0.72, 0.45);
-  const edge = standard(0x25434d, 0.49, 0.62, 0x071b20, 0.3);
-  const floor = standard(0x26333b, 0.92, 0.05);
-  const tileDark = standard(0x303e42, 0.79, 0.15);
-  const tileAlt = standard(0x344447, 0.78, 0.15);
-  const pathMat = standard(0x26343a, 0.85, 0.1, 0x0a2325, 0.36);
-  const roadStripe = new THREE.MeshBasicMaterial({ color: 0x52e4cf, transparent: true, opacity: 0.33 });
-  const roadGold = new THREE.MeshBasicMaterial({ color: 0xffbf69, transparent: true, opacity: 0.62 });
-
-  addMesh(boardSpace, new THREE.BoxGeometry(9.05, 0.42, 9.05), underlay, [0, -0.15, 0]);
-  addMesh(boardSpace, new THREE.BoxGeometry(8.82, 0.14, 8.82), edge, [0, 0.12, 0]);
-  addMesh(boardSpace, new THREE.BoxGeometry(8.52, 0.15, 8.52), floor, [0, 0.205, 0]);
-  addMesh(boardSpace, new THREE.PlaneGeometry(35, 35), standard(0x101d23, 0.95, 0.02), [0, -0.39, 0], { cast: false, receive: true }).rotation.x = -Math.PI / 2;
-
-  const gridLine = new THREE.MeshBasicMaterial({ color: 0x73a5a7, transparent: true, opacity: 0.14 });
-  const tileGeometry = new THREE.BoxGeometry(CELL - 0.045, 0.075, CELL - 0.045);
-  for (let z = -4; z <= 4; z++) {
-    for (let x = -4; x <= 4; x++) {
-      const onRoad = pathKeys.has(`${x},${z}`);
-      const tile = addMesh(boardSpace, tileGeometry, onRoad ? pathMat : ((x + z) % 3 === 0 ? tileAlt : tileDark), [x * CELL, 0.315, z * CELL], { cast: onRoad, receive: true, name: `tile-${x}-${z}` });
-      tile.userData.kind = 'tile';
-      tile.userData.gridX = x;
-      tile.userData.gridZ = z;
-      tile.userData.onRoad = onRoad;
-      game.cells.push(tile);
-      if (!onRoad) {
-        const tiny = addMesh(boardSpace, new THREE.BoxGeometry(0.028, 0.009, 0.028), gridLine, [x * CELL + CELL * 0.35, 0.359, z * CELL + CELL * 0.34], { cast: false, receive: false });
-        tiny.userData.decoration = true;
-      }
+function proceduralTexture(kind, size = 512) {
+  const c = document.createElement('canvas'); c.width = size; c.height = size;
+  const ctx = c.getContext('2d');
+  if (kind === 'dirt') {
+    ctx.fillStyle = '#817052'; ctx.fillRect(0, 0, size, size);
+    for (let i = 0; i < 42000; i++) {
+      const shade = 65 + Math.random() * 95;
+      ctx.fillStyle = `rgba(${shade},${shade * 0.91},${shade * 0.68},${Math.random() * 0.2})`;
+      const r = Math.random() * 2.5 + 0.3; ctx.beginPath(); ctx.arc(Math.random() * size, Math.random() * size, r, 0, Math.PI * 2); ctx.fill();
+    }
+    for (let i = 0; i < 30; i++) {
+      ctx.strokeStyle = 'rgba(52,45,32,.26)'; ctx.lineWidth = Math.random() * 2 + 0.5; ctx.beginPath();
+      const x = Math.random() * size, y = Math.random() * size; ctx.moveTo(x, y); ctx.lineTo(x + (Math.random() - .5) * 26, y + Math.random() * 22); ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = '#aaa18d'; ctx.fillRect(0, 0, size, size);
+    const rows = 7, cols = 5, h = size / rows, w = size / cols;
+    for (let row = 0; row < rows; row++) for (let col = -1; col < cols + 1; col++) {
+      const x = col * w + ((row % 2) * w / 2), y = row * h;
+      const tone = 117 + Math.random() * 56;
+      ctx.fillStyle = `rgb(${tone},${tone * .97},${tone * .87})`;
+      ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+      ctx.strokeStyle = 'rgba(58,52,43,.22)'; ctx.lineWidth = 2; ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+      for (let k = 0; k < 10; k++) { ctx.fillStyle = `rgba(46,42,36,${Math.random() * .12})`; ctx.fillRect(x + Math.random() * w, y + Math.random() * h, 4 + Math.random() * 17, 2 + Math.random() * 5); }
     }
   }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 4; return tex;
+}
+const dirtTexture = proceduralTexture('dirt');
+dirtTexture.repeat.set(12, 20);
+const dirtBump = dirtTexture.clone(); dirtBump.colorSpace = THREE.NoColorSpace; dirtBump.needsUpdate = true;
+const dirtMat = new THREE.MeshStandardMaterial({ map: dirtTexture, bumpMap: dirtBump, bumpScale: 0.095, roughness: 1, color: '#c3b08a' });
+const stoneTexture = proceduralTexture('stone');
+stoneTexture.repeat.set(1.2, 1.5);
+const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTexture, bumpMap: stoneTexture, bumpScale: 0.035, roughness: 0.9, color: '#c2b9a5' });
+const darkStone = mat('#514d43', .91);
+const woodMat = mat('#705034', .69);
+const timberMat = mat('#37291d', .79);
+const ironMat = mat('#30312b', .42, .72);
+const leatherMat = mat('#62422c', .88);
+const clothBrown = mat('#645043', .94);
+const clothRed = mat('#624039', .94);
 
-  for (let i = 0; i < route.length - 1; i++) {
-    const a = route[i];
-    const b = route[i + 1];
-    const delta = b.clone().sub(a);
-    const length = delta.length() + 0.03;
-    const segment = addMesh(boardSpace, new THREE.BoxGeometry(length, 0.018, 0.57), pathMat, [(a.x + b.x) / 2, 0.365, (a.z + b.z) / 2], { cast: false, receive: true });
-    segment.rotation.y = -Math.atan2(delta.z, delta.x);
-    const stripe = addMesh(boardSpace, new THREE.BoxGeometry(length * 0.7, 0.008, 0.024), roadStripe, [(a.x + b.x) / 2, 0.379, (a.z + b.z) / 2], { cast: false, receive: false });
-    stripe.rotation.y = segment.rotation.y;
-    if (i === 0 || i === route.length - 2) {
-      const accent = addMesh(boardSpace, new THREE.BoxGeometry(length * 0.7, 0.01, 0.045), roadGold, [(a.x + b.x) / 2, 0.383, (a.z + b.z) / 2], { cast: false, receive: false });
-      accent.rotation.y = segment.rotation.y;
-    }
+function addTerrain() {
+  const ground = add(scene, new THREE.PlaneGeometry(340, 340), dirtMat, [0, -0.35, -55], false, true);
+  ground.rotation.x = -Math.PI / 2;
+  const roadCurve = new THREE.CatmullRomCurve3(PATH.map(p => new THREE.Vector3(p.x, .015, p.z)), false, 'centripetal', .4);
+  const road = add(scene, new THREE.TubeGeometry(roadCurve, 220, 1.18, 10, false), mat('#78684a', .98), [0, 0, 0], false, true);
+  road.scale.y = .18;
+
+  // Low dry banks give the road a worn, raised edge.
+  for (let i = 0; i < 54; i++) {
+    const t = (i + .5) / 54, p = roadCurve.getPointAt(t), tangent = roadCurve.getTangentAt(t);
+    const side = i % 2 ? 1 : -1;
+    const n = new THREE.Vector3(-tangent.z, 0, tangent.x).multiplyScalar(side * (1.4 + Math.random() * 1.2));
+    const pebble = add(scene, new THREE.DodecahedronGeometry(.2 + Math.random() * .55, 0), mat(['#8e8065','#766950','#a08d6c'][i % 3], .97), [p.x + n.x, -.16 + Math.random() * .08, p.z + n.z]);
+    pebble.scale.y = .35 + Math.random() * .3;
   }
 
-  const rim = new THREE.Mesh(new THREE.BoxGeometry(8.66, 0.018, 8.66), new THREE.MeshBasicMaterial({ color: 0x4b9e9b, transparent: true, opacity: 0.55 }));
-  rim.position.y = 0.289;
-  rim.position.z = 0.001;
-  const rimEdges = new THREE.EdgesGeometry(rim.geometry);
-  const rimLine = new THREE.LineSegments(rimEdges, new THREE.LineBasicMaterial({ color: 0x6af0d9, transparent: true, opacity: 0.52 }));
-  rimLine.position.copy(rim.position);
-  boardSpace.add(rimLine);
-
-  for (let i = 0; i < 4; i++) {
-    const t = (i + 1) * 0.18;
-    const x = (Math.random() > 0.5 ? 1 : -1) * (3.95 + Math.random() * 0.1);
-    const z = (i % 2 === 0 ? 1 : -1) * (3.96 + Math.random() * 0.1);
-    const shard = addMesh(boardSpace, new THREE.OctahedronGeometry(0.12 + t * 0.1, 0), standard(0x4ca69f, 0.33, 0.28, 0x31cab2, 1.2), [x, 0.42, z]);
-    shard.scale.y = 1.35;
-    const halo = new THREE.PointLight(0x50e1c4, 1.2, 1.1, 2);
-    halo.position.set(x, 0.65, z);
-    boardSpace.add(halo);
-  }
-
-  makeGate(route[0], true);
-  makeGate(route.at(-1), false);
-  makeVrControls();
-}
-
-function makeGate(point, entrance) {
-  const group = new THREE.Group();
-  group.position.set(point.x, 0.39, point.z);
-  boardSpace.add(group);
-  const hue = entrance ? 0x79ffe6 : 0xffb86d;
-  const core = addMesh(group, new THREE.OctahedronGeometry(entrance ? 0.18 : 0.23, 0), standard(hue, 0.26, 0.35, hue, 1.6), [0, 0.19, 0]);
-  core.scale.y = 1.25;
-  core.userData.rotate = true;
-  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.025, 8, 34), new THREE.MeshBasicMaterial({ color: hue, transparent: true, opacity: 0.78 }));
-  halo.rotation.x = Math.PI / 2;
-  halo.position.y = 0.2;
-  group.add(halo);
-  const lamp = new THREE.PointLight(hue, 1.45, 1.65, 2);
-  lamp.position.y = 0.55;
-  group.add(lamp);
-  const label = entrance ? 'RIFT ENTRY' : 'CORE';
-  const labelMesh = makeTextPlane(label, 420, 88, { size: 30, color: entrance ? '#9bfff1' : '#ffd39c', bg: '#0c1a21' });
-  labelMesh.scale.set(0.86, 0.18, 1);
-  labelMesh.position.set(0, 0.75, 0);
-  labelMesh.rotation.x = -0.55;
-  group.add(labelMesh);
-}
-
-const uiTargets = [];
-const towerHitMeshes = [];
-
-function makeTextPlane(text, width = 512, height = 160, options = {}) {
-  const { size = 34, color = '#efffff', bg = '#0d2029', accent = '#65f1d6', sub = '' } = options;
-  const target = document.createElement('canvas');
-  target.width = width;
-  target.height = height;
-  const ctx = target.getContext('2d');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = 'rgba(139, 219, 214, .45)';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(3, 3, width - 6, height - 6);
-  ctx.fillStyle = accent;
-  ctx.fillRect(16, 16, 7, height - 32);
-  ctx.font = `700 ${size}px Arial, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = color;
-  ctx.fillText(text, width / 2 + 5, sub ? height * 0.4 : height * 0.52, width - 40);
-  if (sub) {
-    ctx.font = '500 23px Arial, sans-serif';
-    ctx.fillStyle = '#a0c5c4';
-    ctx.fillText(sub, width / 2 + 5, height * 0.72, width - 40);
-  }
-  const texture = new THREE.CanvasTexture(target);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, height / width), new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide }));
-  mesh.userData.canvas = target;
-  mesh.userData.context = ctx;
-  mesh.userData.texture = texture;
-  return mesh;
-}
-
-function updateTextPlane(mesh, text, options = {}) {
-  const target = mesh.userData.canvas;
-  const ctx = mesh.userData.context;
-  const width = target.width;
-  const height = target.height;
-  const { size = 34, color = '#efffff', bg = '#0d2029', accent = '#65f1d6', sub = '' } = options;
-  ctx.clearRect(0, 0, width, height);
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = 'rgba(139, 219, 214, .45)';
-  ctx.lineWidth = 5;
-  ctx.strokeRect(3, 3, width - 6, height - 6);
-  ctx.fillStyle = accent;
-  ctx.fillRect(16, 16, 7, height - 32);
-  ctx.font = `700 ${size}px Arial, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = color;
-  ctx.fillText(text, width / 2 + 5, sub ? height * 0.4 : height * 0.52, width - 40);
-  if (sub) {
-    ctx.font = '500 23px Arial, sans-serif';
-    ctx.fillStyle = '#a0c5c4';
-    ctx.fillText(sub, width / 2 + 5, height * 0.72, width - 40);
-  }
-  mesh.userData.texture.needsUpdate = true;
-}
-
-function makeVrButton(label, sub, action, x, y, width = 1.2, height = 0.42, color = '#efffff', accent = '#65f1d6') {
-  const button = makeTextPlane(label, 480, 168, { size: 39, color, accent, sub });
-  button.scale.set(width, height, 1);
-  button.position.set(x, y, 3.36);
-  button.userData.kind = 'action';
-  button.userData.action = action;
-  boardSpace.add(button);
-  uiTargets.push(button);
-  return button;
-}
-
-let vrCards = {};
-let vrAction = {};
-function makeVrControls() {
-  const frame = addMesh(boardSpace, new THREE.BoxGeometry(3.74, 1.45, 0.09), standard(0x0d1d25, 0.43, 0.54, 0x071b20, 0.4), [0, 2.67, 3.23], { cast: false, receive: false });
-  frame.userData.decoration = true;
-  const title = makeTextPlane('OUTPOST 09', 640, 110, { size: 36, color: '#9affea', bg: '#0b1c25', accent: '#5cebd3', sub: 'FIELD ARMORY  /  CHOOSE A DEFENSE' });
-  title.scale.set(1.35, 0.24, 1);
-  title.position.set(0, 3.3, 3.37);
-  boardSpace.add(title);
-  title.userData.decoration = true;
-
-  const cardConfig = {
-    pulse: ['PULSE TURRET', 'FAST FIRE  ·  65 ◈', '#9bfff1', '#65f1d6'],
-    mortar: ['ARC MORTAR', 'HEAVY BLAST  ·  110 ◈', '#ffd2a0', '#ffb772'],
-    cryo: ['FROST BEACON', 'CHILL FIELD  ·  85 ◈', '#d4e3ff', '#9dc2ff'],
+  // Distance layers: low hills, ridge-cut mountains and an old frontier tree line.
+  const addRidge=(z,baseY,color,seed)=>{
+    const positions=[],indices=[],samples=64,minX=-122,maxX=122;
+    const peak=(x)=>{const broad=10+7*Math.sin(x*.043+seed)+4*Math.sin(x*.105+seed*2);const shoulder=4*Math.sin(x*.31+seed*4)+2.5*Math.sin(x*.58+seed);return Math.max(2,broad+shoulder);};
+    for(let i=0;i<=samples;i++){const x=minX+(maxX-minX)*i/samples;positions.push(x,baseY,z,x,baseY+peak(x),z+(Math.sin(x*.04+seed)*3));}
+    for(let i=0;i<samples;i++){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
+    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setIndex(indices);geometry.computeVertexNormals();
+    const ridge=new THREE.Mesh(geometry,mat(color,1,0,{side:THREE.DoubleSide}));ridge.receiveShadow=true;ridge.castShadow=false;scene.add(ridge);
   };
-  Object.entries(cardConfig).forEach(([type, [name, sub, color, accent]], index) => {
-    const card = makeTextPlane(name, 520, 176, { size: 32, color, accent, sub });
-    card.scale.set(1.08, 0.37, 1);
-    card.position.set((index - 1) * 1.2, 2.68, 3.36);
-    card.userData.kind = 'action';
-    card.userData.action = `tower:${type}`;
-    card.userData.towerType = type;
-    boardSpace.add(card);
-    uiTargets.push(card);
-    vrCards[type] = card;
-  });
-
-  vrAction.launch = makeVrButton('LAUNCH WAVE', 'SEND THE SWARM', 'launch', -0.76, 2.13, 1.68, 0.4, '#b9fff1', '#65f1d6');
-  vrAction.speed = makeVrButton('SPEED  1×', 'RUNTIME', 'speed', 0.78, 2.13, 0.92, 0.4, '#d9e8ee', '#86aeb5');
-  vrAction.upgrade = makeVrButton('UPGRADE', 'NEXT TIER  ·  80 ◈', 'upgrade', -0.76, 1.63, 1.25, 0.33, '#b9fff1', '#65f1d6');
-  vrAction.sell = makeVrButton('SELL TOWER', 'RECOVER ALLOY', 'sell', 0.78, 1.63, 1.25, 0.33, '#ffddb5', '#ffb772');
-  setVrState();
+  addRidge(-133,-5,'#6f786c',1.4);addRidge(-106,-4,'#87866e',3.1);
+  for (let i = 0; i < 30; i++) {
+    const side = i % 2 ? 1 : -1;
+    const z = -8 - Math.random() * 61;
+    const x = side * (10 + Math.random() * 26);
+    const trunk = add(scene, new THREE.CylinderGeometry(.16, .29, 2.2, 7), mat('#473626', 1), [x, .65, z]);
+    trunk.rotation.z = (Math.random() - .5) * .22;
+    for (let tier = 0; tier < 3; tier++) {
+      const crown = add(scene, new THREE.ConeGeometry(1.25 - tier * .19, 2.2, 8), mat(['#46513a','#55543c','#676044'][i % 3], 1), [x, 1.8 + tier * 1.05, z]);
+      crown.scale.z = .68;
+    }
+  }
+  for (let i = 0; i < 80; i++) {
+    const x = (Math.random() - .5) * 70, z = -10 - Math.random() * 62;
+    const nearRoad = roadCurve.getPoints(60).some(p => Math.hypot(p.x - x, p.z - z) < 2.1);
+    if (nearRoad || Math.abs(x) < 5 && z > -14) continue;
+    const tuft = new THREE.Group(); tuft.position.set(x, -.15, z); scene.add(tuft);
+    for (let j = 0; j < 3; j++) {
+      const blade = add(tuft, new THREE.ConeGeometry(.045, .35 + Math.random() * .4, 4), mat(i % 3 ? '#666c45' : '#8a7749', 1), [(Math.random() - .5) * .25, .2, (Math.random() - .5) * .25], false, false);
+      blade.rotation.z = (Math.random() - .5) * .6;
+    }
+  }
 }
 
-function makeTower(type, gridX, gridZ) {
-  const config = TOWER_DATA[type];
+function addTower() {
+  const shaft = add(scene, new THREE.CylinderGeometry(3.15, 4.05, 4.0, 20, 3), stoneMat, [0, 1.55, 0]);
+  shaft.castShadow = true;
+  const footing = add(scene, new THREE.CylinderGeometry(4.15, 4.5, .55, 20), darkStone, [0, -.72, 0]);
+  add(scene, new THREE.CylinderGeometry(4.15, 4.15, .45, 28), darkStone, [0, 3.45, 0]);
+  add(scene, new THREE.CylinderGeometry(3.89, 4.02, .18, 28), stoneMat, [0, 3.76, 0]);
+  // Broad stone paving laid across the tower roof.
+  for (let z = -3; z <= 3; z++) for (let x = -3; x <= 3; x++) {
+    if (x * x + z * z > 13.4) continue;
+    const slab = add(scene, new THREE.BoxGeometry(1.02, .12, 1.02), (x + z) % 3 ? stoneMat : darkStone, [x * 1.08, 3.89, z * 1.08], false, true);
+    slab.rotation.y = (x + z) % 2 ? .006 : -.006;
+  }
+  const wallMaterial = stoneMat;
+  const parapetY = 4.42;
+  const segments = [
+    [-3.15,-3.55,1.25,.86,.6], [-2.05,-3.55,.65,.86,.6], [2.05,-3.55,.65,.86,.6], [3.15,-3.55,1.25,.86,.6],
+    [-3.55,-2.9,.6,.86,1.4], [-3.55,-1.45,.6,.86,1.2], [-3.55,0,.6,.86,1.2], [-3.55,1.45,.6,.86,1.2], [-3.55,2.9,.6,.86,1.2],
+    [3.55,-2.9,.6,.86,1.4], [3.55,-1.45,.6,.86,1.2], [3.55,0,.6,.86,1.2], [3.55,1.45,.6,.86,1.2], [3.55,2.9,.6,.86,1.2],
+    [-3.1,3.55,1.35,.86,.6], [-1.65,3.55,1.35,.86,.6], [0,3.55,1.35,.86,.6], [1.65,3.55,1.35,.86,.6], [3.1,3.55,1.35,.86,.6],
+  ];
+  for (const [x,z,w,h,d] of segments) {
+    const block = add(scene, new THREE.BoxGeometry(w,h,d), wallMaterial, [x, parapetY, z]);
+    block.castShadow = true;
+  }
+  // Heavy corner merlons, chipped-looking stone caps, iron arrow loops and the defender's painted board.
+  for (const [x,z] of [[-3.45,-3.4],[3.45,-3.4],[-3.45,3.4],[3.45,3.4]]) {
+    add(scene, new THREE.BoxGeometry(.86,.31,.86), darkStone, [x,4.99,z]);
+    add(scene, new THREE.BoxGeometry(.72,.08,.72), mat('#d0c5ad',.91), [x,5.17,z]);
+  }
+  add(scene,new THREE.BoxGeometry(.12,.45,2.0),timberMat,[-3.76,4.66,0]);
+  const signFace = makeText('FANMAN VR', 700, 160, '#f0d69a', '#392d21');
+  signFace.scale.set(1.7,1.7,1); signFace.position.set(-3.69,4.67,0);signFace.rotation.y=Math.PI/2;scene.add(signFace);
+  for (const x of [-2.8,-1.7,1.7,2.8]) {
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(.105,.025,6,12), ironMat);
+    loop.position.set(x,4.53,-3.28); loop.rotation.x = Math.PI/2; scene.add(loop);
+  }
+  // Roof beams, a winch, bundled spare arrows, and a hooded lantern.
+  add(scene,new THREE.BoxGeometry(6.15,.2,.22),woodMat,[0,3.98,2.45]);
+  for (const x of [-2.45,2.45]) add(scene,new THREE.BoxGeometry(.22,.2,5.0),woodMat,[x,3.98,0]);
+  const rack = new THREE.Group(); rack.position.set(-2.65,4.0,2.05); rack.rotation.y=.4; scene.add(rack);
+  add(rack,new THREE.BoxGeometry(.8,.12,.18),timberMat,[0,0,0]);
+  for(let i=0;i<5;i++){const a=add(rack,new THREE.CylinderGeometry(.016,.02,1.15,6),woodMat,[-.3+i*.15,.55,0]);a.rotation.x=.08;add(rack,new THREE.ConeGeometry(.045,.15,6),ironMat,[-.3+i*.15,1.19,0]);}
+  const lantern=new THREE.Group();lantern.position.set(2.7,4.15,2.3);scene.add(lantern);
+  add(lantern,new THREE.BoxGeometry(.32,.42,.32),mat('#785a34',.38,.42,{emissive:'#e69b3b',emissiveIntensity:.8}),[0,.35,0]);
+  add(lantern,new THREE.ConeGeometry(.27,.2,4),ironMat,[0,.66,0]);
+  const flame=new THREE.PointLight(0xffae50,15,9,2);flame.position.set(0,.42,0);lantern.add(flame);
+
+  // The tower doorway sits at the end of the invasion road.
+  add(scene,new THREE.BoxGeometry(1.65,2.15,.16),mat('#201b16',.95),[0,.68,-3.16],false,true);
+  add(scene,new THREE.BoxGeometry(1.85,.18,.24),darkStone,[0,1.77,-3.12]);
+  add(scene,new THREE.BoxGeometry(.12,2.1,.23),darkStone,[-.89,.7,-3.12]);
+  add(scene,new THREE.BoxGeometry(.12,2.1,.23),darkStone,[.89,.7,-3.12]);
+  return { shaft };
+}
+
+function makeText(text, width, height, color, bg) {
+  const canvasText=document.createElement('canvas');canvasText.width=width;canvasText.height=height;
+  const ctx=canvasText.getContext('2d');ctx.fillStyle=bg;ctx.fillRect(0,0,width,height);ctx.strokeStyle='rgba(224,196,139,.7)';ctx.lineWidth=6;ctx.strokeRect(5,5,width-10,height-10);
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='800 72px Arial';ctx.fillStyle=color;ctx.fillText(text,width/2,height/2,width-40);
+  const texture=new THREE.CanvasTexture(canvasText);texture.colorSpace=THREE.SRGBColorSpace;
+  return new THREE.Mesh(new THREE.PlaneGeometry(1,height/width),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
+}
+
+function makeBow(weapon, vr = false) {
   const root = new THREE.Group();
-  root.position.set(gridX * CELL, 0.385, gridZ * CELL);
-  root.userData.kind = 'towerRoot';
-  root.userData.tower = null;
-  boardSpace.add(root);
+  const length = weapon.draw;
+  const points = [new THREE.Vector3(0,-length*.5,0),new THREE.Vector3(.23,-length*.34,0),new THREE.Vector3(.31,-length*.08,0),new THREE.Vector3(.27,length*.26,0),new THREE.Vector3(0,length*.5,0)];
+  const curve = new THREE.CatmullRomCurve3(points);
+  const limb = new THREE.Mesh(new THREE.TubeGeometry(curve,32,.037,8,false),mat(weapon.color,.51));
+  root.add(limb);
+  const stringPoints=[points[0],new THREE.Vector3(-.06,0,.015),points.at(-1)];
+  const stringGeometry=new THREE.BufferGeometry().setFromPoints(stringPoints);
+  const string=new THREE.Line(stringGeometry,new THREE.LineBasicMaterial({color:'#d6cbb3'}));root.add(string);
+  add(root,new THREE.CylinderGeometry(.052,.055,.22,8),leatherMat,[.14,0,0]).rotation.z=Math.PI/2;
+  const wrap=add(root,new THREE.CylinderGeometry(.061,.061,.12,8),mat('#ad8857',.88),[.14,0,0]);wrap.rotation.z=Math.PI/2;
+  const hand=add(root,new THREE.SphereGeometry(.14,12,10),leatherMat,[.24,-.04,.015]);hand.scale.set(.78,1.25,.78);
+  if(vr){root.scale.setScalar(.7);root.position.set(.04,-.03,-.2);}
+  else {root.scale.setScalar(.77);root.position.set(.51,-.43,-.94);root.rotation.z=-.18;root.rotation.y=-.1;}
+  return root;
+}
 
-  const baseMat = standard(0x263a40, 0.44, 0.63);
-  const trimMat = standard(config.glow, 0.29, 0.36, config.glow, 0.72);
-  const bodyMat = standard(type === 'mortar' ? 0x765542 : type === 'cryo' ? 0x4d668c : 0x356c69, 0.39, 0.52, config.glow, 0.12);
-  const base = addMesh(root, new THREE.CylinderGeometry(0.34, 0.4, 0.2, 8), baseMat, [0, 0.08, 0]);
-  base.userData.kind = 'towerPart';
-  const bottomRing = addMesh(root, new THREE.TorusGeometry(0.305, 0.027, 7, 22), trimMat, [0, 0.2, 0], { cast: false, receive: false });
-  bottomRing.rotation.x = Math.PI / 2;
-  const pedestal = addMesh(root, new THREE.CylinderGeometry(0.17, 0.24, 0.28, 7), bodyMat, [0, 0.3, 0]);
-  const cap = addMesh(root, new THREE.CylinderGeometry(0.24, 0.22, 0.08, 8), trimMat, [0, 0.47, 0]);
-  const gun = new THREE.Group();
-  gun.position.y = 0.49;
-  root.add(gun);
-  const turret = addMesh(gun, new THREE.CylinderGeometry(type === 'mortar' ? 0.21 : 0.18, 0.24, 0.18, 8), bodyMat, [0, 0.08, 0]);
-  turret.rotation.x = Math.PI / 2;
-  const barrel = addMesh(gun, new THREE.BoxGeometry(type === 'mortar' ? 0.16 : 0.095, 0.095, type === 'mortar' ? 0.5 : 0.42), trimMat, [0, 0.12, 0.27]);
-  const muzzle = addMesh(gun, new THREE.SphereGeometry(type === 'mortar' ? 0.105 : 0.065, 12, 10), new THREE.MeshBasicMaterial({ color: config.color }), [0, 0.12, type === 'mortar' ? 0.52 : 0.47], { cast: false, receive: false });
-  const lamp = new THREE.PointLight(config.glow, 0.75, 1.4, 2);
-  lamp.position.set(0, 0.55, 0);
-  root.add(lamp);
-  root.traverse((object) => {
-    if (object.isMesh) {
-      object.userData.tower = null;
-      towerHitMeshes.push(object);
+const bowHolder = new THREE.Group();
+camera.add(bowHolder);
+let desktopBow = makeBow(WEAPONS[0],false);bowHolder.add(desktopBow);
+const vrBow = makeBow(WEAPONS[0],true);
+let vrBowAttached=false;
+
+function makeArrow() {
+  const root=new THREE.Group();
+  const shaft=add(root,new THREE.CylinderGeometry(.015,.019,.92,7),mat('#8a6640',.62),[0,0,0]);
+  add(root,new THREE.ConeGeometry(.058,.18,6),mat('#b5a181',.33,.72),[0,.55,0]);
+  add(root,new THREE.CylinderGeometry(.019,.019,.055,6),mat('#54483b',.69),[0,-.52,0]);
+  for(const side of [-1,1]){
+    const feather=add(root,new THREE.BoxGeometry(.012,.22,.07),mat(side<0?'#aa654b':'#dbb596',.84),[side*.028,-.36,0]);feather.rotation.z=side*.14;
+  }
+  return root;
+}
+
+function makeEnemy(kind) {
+  const brute=kind==='brute',runner=kind==='runner';
+  const scale = brute ? 1.25 : runner ? 0.85 : 1;
+  const group=new THREE.Group();
+  const tunic=kind==='raider'?clothRed:clothBrown;
+  const torso=add(group,new THREE.CapsuleGeometry(.29,.62,4,10),tunic,[0,1.0*scale,0]);
+  torso.scale.set(.88,1, .65);
+  const belt=add(group,new THREE.CylinderGeometry(.29,.3,.12,10),leatherMat,[0,.77*scale,0]);belt.rotation.x=Math.PI/2;
+  const head=add(group,new THREE.SphereGeometry(.205,16,12),mat('#a97957',.9),[0,1.57*scale,0]);head.scale.set(1,.92,.93);
+  add(group,new THREE.SphereGeometry(.04,8,8),mat('#1f1712',.45),[.075,1.6*scale,.17]);
+  const helmet=add(group,new THREE.SphereGeometry(.225,12,8,0,Math.PI*2,0,Math.PI*.53),brute?ironMat:mat('#63523a',.68,.12),[0,1.68*scale,-.012]);
+  helmet.scale.set(1.12,.75,1.08);
+  const arms=[];
+  for(const side of [-1,1]){
+    const arm=new THREE.Group();arm.position.set(side*.31,1.27*scale,0);group.add(arm);
+    const sleeve=add(arm,new THREE.CapsuleGeometry(.09,.36,3,7),tunic,[side*.04,-.2,0]);sleeve.rotation.z=side*.17;
+    add(arm,new THREE.SphereGeometry(.105,9,8),mat('#a97957',.9),[side*.055,-.42,0]);
+    arms.push(arm);
+  }
+  const legs=[];
+  for(const side of [-1,1]){
+    const leg=new THREE.Group();leg.position.set(side*.13,.67*scale,0);group.add(leg);
+    const piece=add(leg,new THREE.CapsuleGeometry(.105,.42,3,7),mat('#4b392b',.91),[0,-.22,0]);
+    add(leg,new THREE.BoxGeometry(.19,.12,.34),mat('#362a20',.95),[0,-.48,.06]);legs.push(leg);
+  }
+  // Scuffed round shield and a short iron raider's blade.
+  const shield=new THREE.Group();shield.position.set(-.52,1.02,.08);shield.rotation.y=.14;group.add(shield);
+  add(shield,new THREE.CylinderGeometry(.31,.31,.085,12),mat('#615039',.8),[0,0,0]).rotation.x=Math.PI/2;
+  add(shield,new THREE.SphereGeometry(.105,10,8),ironMat,[0,0,.053]);
+  for(let i=0;i<4;i++)add(shield,new THREE.BoxGeometry(.024,.49,.022),ironMat,[(i-1.5)*.12,0,.058]);
+  const blade=new THREE.Group();blade.position.set(.5,.9,.06);blade.rotation.z=-.35;group.add(blade);
+  add(blade,new THREE.BoxGeometry(.06,.63,.038),ironMat,[0,.39,0]);
+  add(blade,new THREE.BoxGeometry(.26,.055,.07),mat('#47392c',.54,.44),[0,.07,0]);
+  group.scale.setScalar(scale);
+  const hp=(brute?185:runner?58:82)+state.wave*9;
+  const speed=(brute?2.05:runner?4.25:2.75)*(1+Math.min(state.wave*.018,.19));
+  scene.add(group);
+  return{group,arms,legs,hp,maxHp:hp,speed,kind,radius:brute ? .68 : .44,progress:0,phase:Math.random()*6,flash:0};
+}
+
+function placeEnemy(enemy) {
+  const t=THREE.MathUtils.clamp(enemy.progress/pathLength,0,1);
+  const p=pathCurve.getPointAt(t), tangent=pathCurve.getTangentAt(t);
+  enemy.group.position.set(p.x,Math.abs(Math.sin(enemy.phase))*0.035,p.z);
+  enemy.group.rotation.y=Math.atan2(tangent.x,tangent.z);
+  const stride=Math.sin(enemy.phase);
+  enemy.legs[0].rotation.x=stride*.48;enemy.legs[1].rotation.x=-stride*.48;
+  enemy.arms[0].rotation.x=-stride*.23;enemy.arms[1].rotation.x=stride*.32;
+}
+
+function spawnEnemy() {
+  const kind=state.wave>=4&&Math.random()<.16?'brute':state.wave>1&&Math.random()<.28?'runner':'raider';
+  const enemy=makeEnemy(kind);enemy.progress=pathLength*.38;placeEnemy(enemy);state.enemies.push(enemy);
+}
+function cleanEnemy(enemy) {
+  scene.remove(enemy.group);
+  enemy.group.traverse(o=>{if(o.geometry)o.geometry.dispose();});
+  const i=state.enemies.indexOf(enemy);if(i>=0)state.enemies.splice(i,1);
+}
+function showToast(message,warning=false){ui.toast.textContent=message;ui.toast.classList.toggle('warn',warning);ui.toast.classList.add('show');clearTimeout(state.toastTimeout);state.toastTimeout=setTimeout(()=>ui.toast.classList.remove('show'),2200);}
+function chirp(freq=360,duration=.09,gainValue=.025){if(!state.audioOn)return;try{state.audio??=new AudioContext();if(state.audio.state==='suspended')state.audio.resume();const osc=state.audio.createOscillator(),gain=state.audio.createGain();osc.type='triangle';osc.frequency.setValueAtTime(freq,state.audio.currentTime);osc.frequency.exponentialRampToValueAtTime(Math.max(65,freq*.62),state.audio.currentTime+duration);gain.gain.setValueAtTime(gainValue,state.audio.currentTime);gain.gain.exponentialRampToValueAtTime(.0001,state.audio.currentTime+duration);osc.connect(gain);gain.connect(state.audio.destination);osc.start();osc.stop(state.audio.currentTime+duration+.02);}catch{}}
+
+function burst(position,color=0x896a40,count=5){for(let i=0;i<count;i++){const mesh=new THREE.Mesh(new THREE.SphereGeometry(.025+Math.random()*.025,6,5),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.92}));mesh.position.copy(position);scene.add(mesh);state.sparks.push({mesh,v:new THREE.Vector3((Math.random()-.5)*2,Math.random()*1.6,(Math.random()-.5)*2),life:.28+Math.random()*.2});}}
+function fireArrow(origin,direction){
+  if(state.phase==='gameover')return;
+  if(state.phase!=='active'){showToast('Start the wave before loosing an arrow.',true);return;}
+  const arrow=makeArrow();
+  const dir=direction.clone().normalize();
+  arrow.position.copy(origin).addScaledVector(dir,.42).add(new THREE.Vector3(0,-.08,0));
+  arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);
+  scene.add(arrow);
+  state.arrows.push({mesh:arrow,velocity:dir.clone().multiplyScalar(WEAPONS[state.weaponIndex].speed),damage:WEAPONS[state.weaponIndex].damage,life:2.1});
+  state.shotsThisWave++;chirp(220+state.weaponIndex*27,.06,.018);
+}
+function hitEnemy(enemy,damage,point){
+  if(!state.enemies.includes(enemy))return;
+  enemy.hp-=damage;enemy.flash=.11;burst(point,0xa7855b,3);state.hitsThisWave++;
+  if(enemy.hp<=0){state.kills++;burst(enemy.group.position.clone().add(new THREE.Vector3(0,1,0)),0x936b42,8);cleanEnemy(enemy);chirp(460,.07,.02);}
+  syncUI();
+}
+function breach(enemy){
+  cleanEnemy(enemy);state.health=Math.max(0,state.health-1);chirp(120,.18,.05);showToast('A raider reached the tower gate.',true);syncUI();
+  if(state.health===0)gameOver();
+}
+
+function updateCombat(dt,time){
+  if(state.phase==='active'){
+    state.spawnClock-=dt;
+    if(state.spawnLeft>0&&state.spawnClock<=0){spawnEnemy();state.spawnLeft--;state.spawnClock=Math.max(.72,1.65-state.wave*.035);syncUI();}
+    for(const enemy of [...state.enemies]){enemy.phase+=dt*7;enemy.progress+=enemy.speed*dt;placeEnemy(enemy);if(enemy.progress>=pathLength){breach(enemy);if(state.phase==='gameover')break;}}
+    for(let i=state.arrows.length-1;i>=0;i--){
+      const arrow=state.arrows[i];const previous=arrow.mesh.position.clone();
+      arrow.velocity.y-=9.8*dt;arrow.mesh.position.addScaledVector(arrow.velocity,dt);arrow.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),arrow.velocity.clone().normalize());
+      arrow.life-=dt;let struck=null,impact=null;
+      for(const enemy of state.enemies){const center=enemy.group.position.clone().add(new THREE.Vector3(0,1.05*(enemy.kind==='brute'?1.25:1),0));const seg=arrow.mesh.position.clone().sub(previous);const q=seg.lengthSq()?THREE.MathUtils.clamp(center.clone().sub(previous).dot(seg)/seg.lengthSq(),0,1):0;const closest=previous.addScaledVector(seg,q);if(closest.distanceTo(center)<enemy.radius){struck=enemy;impact=closest;break;}}
+      if(struck){hitEnemy(struck,arrow.damage,impact);scene.remove(arrow.mesh);arrow.mesh.traverse(o=>{if(o.geometry)o.geometry.dispose();});state.arrows.splice(i,1);}
+      else if(arrow.life<=0||arrow.mesh.position.y<-.1){scene.remove(arrow.mesh);arrow.mesh.traverse(o=>{if(o.geometry)o.geometry.dispose();});state.arrows.splice(i,1);}
     }
+    if(state.spawnLeft===0&&state.enemies.length===0&&state.phase==='active')finishWave();
+  }
+  for(let i=state.sparks.length-1;i>=0;i--){const p=state.sparks[i];p.life-=dt;p.v.y-=6*dt;p.mesh.position.addScaledVector(p.v,dt);p.mesh.material.opacity=Math.max(0,p.life*3);if(p.life<=0){scene.remove(p.mesh);p.mesh.geometry.dispose();p.mesh.material.dispose();state.sparks.splice(i,1);}}
+}
+
+function startWave(){
+  if(state.phase==='active')return;
+  if(state.phase==='gameover'){restart();return;}
+  state.phase='active';state.spawnLeft=7+state.wave*2;state.spawnClock=.1;state.shotsThisWave=0;state.hitsThisWave=0;
+  showToast(`Wave ${String(state.wave).padStart(2,'0')} — raiders on the road.`);chirp(390,.14,.035);syncUI();
+}
+function finishWave(){
+  state.phase='clear';
+  if(state.weaponIndex<WEAPONS.length-1){const previous=WEAPONS[state.weaponIndex].name;state.weaponIndex++;const next=WEAPONS[state.weaponIndex];desktopBow.removeFromParent();desktopBow=makeBow(next,false);bowHolder.add(desktopBow);for(const controller of state.controllers)if(controller.userData.handedness==='left'){const old=controller.getObjectByName('fanman-bow');if(old)controller.remove(old);const refreshed=makeBow(next,true);refreshed.name='fanman-bow';controller.add(refreshed);}showToast(`Wave survived. ${next.name} earned.`,false);}
+  else showToast('The tower holds. Your bow is fully mastered.');
+  state.wave++;chirp(620,.2,.045);syncUI();
+}
+function gameOver(){
+  state.phase='gameover';ui.modalKicker.textContent='TOWER BREACHED';ui.modalTitle.textContent='The gate has fallen.';ui.modalCopy.textContent=`Fanman VR held through wave ${String(Math.max(1,state.wave-1)).padStart(2,'0')} and brought down ${state.kills} raiders. Draw again from the watchtower.`;ui.modalOk.textContent='DEFEND THE TOWER AGAIN';ui.modal.hidden=false;syncUI();
+}
+function restart(){
+  for(const enemy of [...state.enemies])cleanEnemy(enemy);for(const arrow of state.arrows)scene.remove(arrow.mesh);for(const spark of state.sparks)scene.remove(spark.mesh);
+  state.arrows=[];state.sparks=[];state.health=20;state.wave=1;state.weaponIndex=0;state.kills=0;state.phase='ready';state.spawnLeft=0;state.desktopYaw=0;state.desktopPitch=-.015;playerRig.rotation.y=0;camera.rotation.set(state.desktopPitch,0,0);
+  desktopBow.removeFromParent();desktopBow=makeBow(WEAPONS[0],false);bowHolder.add(desktopBow);ui.modal.hidden=true;syncUI();showToast('Fanman VR is back on the watch.');
+}
+
+function syncUI(){
+  ui.health.textContent=state.health;ui.wave.textContent=String(state.wave).padStart(2,'0');ui.waveCount.textContent=`Wave ${String(state.wave).padStart(2,'0')}`;
+  ui.waveState.textContent=state.phase==='active'?'UNDER ATTACK':state.phase==='clear'?'UPGRADED':state.phase==='gameover'?'BREACHED':'READY';
+  ui.waveLabel.textContent=state.phase==='active'?'RAIDERS ON THE ROAD':state.phase==='clear'?'WEAPON IMPROVED':'RAIDERS SPOTTED';
+  ui.launch.disabled=state.phase==='active';
+  ui.launch.querySelector('strong').textContent=state.phase==='active'?`${state.enemies.length+state.spawnLeft} raiders incoming`:state.phase==='clear'?'Start next wave':state.phase==='gameover'?'Defend again':'Start wave';
+  ui.launch.querySelector('small').textContent=state.phase==='active'?'HOLD THE NORTH GATE':state.phase==='clear'?'YOUR BOW HAS IMPROVED':'THE GATE IS HOLDING';
+  ui.weaponName.textContent=WEAPONS[state.weaponIndex].name;ui.weaponLevel.textContent=['I','II','III','IV','V','VI','VII'][state.weaponIndex];
+  ui.weaponDamage.textContent=WEAPONS[state.weaponIndex].damage;ui.arrowKind.textContent=WEAPONS[state.weaponIndex].arrow;
+  ui.nextWeapon.textContent=WEAPONS[Math.min(state.weaponIndex+1,WEAPONS.length-1)].name;
+  ui.upgradeLabel.textContent=state.weaponIndex===WEAPONS.length-1?'MASTER BOW':'NEXT WAVE UPGRADE';
+  [...ui.pips.children].forEach((pip,i)=>pip.classList.toggle('off',i>=state.health/2));
+  ui.arrows.textContent='∞';
+  if(vrLaunchMesh)updatePanel(vrLaunchMesh,state.phase==='active'?'RAID IN PROGRESS':state.phase==='gameover'?'DEFEND AGAIN':state.phase==='clear'?'NEXT WAVE':'START WAVE',state.phase==='active'?'AIM AND LOOSE':`WAVE ${String(state.wave).padStart(2,'0')}  ·  ${WEAPONS[state.weaponIndex].name}`);
+  if(vrStatusMesh)updatePanel(vrStatusMesh,`${WEAPONS[state.weaponIndex].name.toUpperCase()}  ·  ${WEAPONS[state.weaponIndex].damage} DMG`,`TOWER ${state.health}/20     WAVE ${String(state.wave).padStart(2,'0')}`);
+}
+
+function updatePanel(mesh,title,subtitle){
+  const c=mesh.userData.canvas,ctx=mesh.userData.ctx;ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle='#29251d';ctx.fillRect(0,0,c.width,c.height);ctx.strokeStyle='#d0aa66';ctx.lineWidth=5;ctx.strokeRect(3,3,c.width-6,c.height-6);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#f0d8a8';ctx.font='700 34px Arial';ctx.fillText(title,c.width/2,42,c.width-22);ctx.fillStyle='#d3c5a6';ctx.font='500 20px Arial';ctx.fillText(subtitle,c.width/2,77,c.width-22);mesh.userData.texture.needsUpdate=true;
+}
+function panel(title,subtitle,w,h){const c=document.createElement('canvas');c.width=640;c.height=112;const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,side:THREE.DoubleSide}));mesh.userData.canvas=c;mesh.userData.ctx=c.getContext('2d');mesh.userData.texture=mesh.material.map;updatePanel(mesh,title,subtitle);return mesh;}
+let vrLaunchMesh=null,vrStatusMesh=null,vrFrame=null;
+function buildVrHud(){
+  vrFrame=add(camera,new THREE.PlaneGeometry(1.34,.35),new THREE.MeshBasicMaterial({color:'#26241e',transparent:true,opacity:.94,side:THREE.DoubleSide}),[0,-.68,-1.65],false,false);vrFrame.userData.decoration=true;
+  vrLaunchMesh=panel('START WAVE','AIM AND LOOSE',1.3,.23);vrLaunchMesh.position.set(0,-.67,-1.62);vrLaunchMesh.userData.action='launch';camera.add(vrLaunchMesh);
+  vrStatusMesh=panel('ROUGH BOW','TOWER 20/20  WAVE 01',1.46,.25);vrStatusMesh.position.set(0,.67,-1.68);camera.add(vrStatusMesh);
+  vrFrame.visible=false;vrLaunchMesh.visible=false;vrStatusMesh.visible=false;
+}
+
+addTerrain();addTower();
+for(let i=0;i<10;i++){const t=i/10,p=pathCurve.getPointAt(t);const post=add(scene,new THREE.CylinderGeometry(.11,.17,1.5,7),mat('#4a3927',.93),[p.x+(i%2?1:-1)*2.1,.6,p.z]);post.rotation.z=(Math.random()-.5)*.17;}
+const bannerPole=add(scene,new THREE.CylinderGeometry(.045,.07,4.7,8),ironMat,[-3.1,6.2,2.5]);
+const banner=add(scene,new THREE.PlaneGeometry(1.6,1.0),mat('#6b4431',.95,0,{side:THREE.DoubleSide}),[-2.3,7.3,2.5]);
+banner.rotation.y=-.28;
+
+const vrHud=new THREE.Group();camera.add(vrHud);buildVrHud();
+const vrTargets=[vrLaunchMesh];
+const raycaster=new THREE.Raycaster();
+const controllerRay=new THREE.Vector3();
+function startAimRay(controller){const q=new THREE.Quaternion();controller.getWorldQuaternion(q);controllerRay.set(0,0,-1).applyQuaternion(q);const origin=new THREE.Vector3();controller.getWorldPosition(origin);fireArrow(origin,controllerRay);}
+for(let i=0;i<2;i++){
+  const controller=renderer.xr.getController(i);state.controllers.push(controller);scene.add(controller);
+  controller.addEventListener('connected',event=>{
+    controller.userData.handedness=event.data.handedness;
+    if(event.data.handedness==='left'){state.leftController=controller;if(!controller.getObjectByName('fanman-bow')){const bow=makeBow(WEAPONS[state.weaponIndex],true);bow.name='fanman-bow';controller.add(bow);vrBowAttached=true;}}
+    if(event.data.handedness==='right')state.rightController=controller;
   });
-
-  const rangeMesh = new THREE.Mesh(new THREE.CircleGeometry(config.range, 64), new THREE.MeshBasicMaterial({ color: config.color, transparent: true, opacity: 0.055, side: THREE.DoubleSide, depthWrite: false }));
-  rangeMesh.rotation.x = -Math.PI / 2;
-  rangeMesh.position.y = 0.012;
-  rangeMesh.visible = false;
-  root.add(rangeMesh);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(config.range - 0.014, config.range + 0.014, 64), new THREE.MeshBasicMaterial({ color: config.color, transparent: true, opacity: 0.64, side: THREE.DoubleSide, depthWrite: false }));
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.025;
-  ring.visible = false;
-  root.add(ring);
-
-  const tower = {
-    type, x: gridX * CELL, z: gridZ * CELL, gridX, gridZ, root, gun, config, rangeMesh, ring,
-    cooldown: 0.15 + Math.random() * 0.22, level: 1, invested: config.cost,
-    damage: config.damage, range: config.range, cadence: config.cooldown,
-  };
-  root.userData.tower = tower;
-  root.traverse((object) => { object.userData.tower = tower; });
-  return tower;
-}
-
-function makeEnemy(wave) {
-  const elite = wave > 1 && Math.random() < Math.min(0.17 + wave * 0.015, 0.36);
-  const brute = wave >= 4 && Math.random() < 0.13;
-  const type = brute ? 'brute' : elite ? 'runner' : 'crawler';
-  const health = (type === 'brute' ? 95 : type === 'runner' ? 32 : 48) + (wave - 1) * (type === 'brute' ? 17 : 11);
-  const hue = type === 'brute' ? 0xff735f : type === 'runner' ? 0x71d9ff : 0xc181f7;
-  const glow = type === 'brute' ? 0xe94f43 : type === 'runner' ? 0x42a9e4 : 0x9554d4;
-  const scale = type === 'brute' ? 1.35 : type === 'runner' ? 0.78 : 1;
-  const group = new THREE.Group();
-  const shell = addMesh(group, new THREE.OctahedronGeometry(0.26, 1), standard(hue, 0.32, 0.25, glow, 1.0), [0, 0.42, 0]);
-  shell.scale.setScalar(scale);
-  const core = addMesh(group, new THREE.SphereGeometry(0.115, 14, 12), new THREE.MeshBasicMaterial({ color: type === 'brute' ? 0xffd3a7 : 0xbafaff }), [0, 0.43, 0]);
-  core.scale.setScalar(scale * 0.9);
-  const orbit = new THREE.Mesh(new THREE.TorusGeometry(0.34 * scale, 0.018, 7, 24), new THREE.MeshBasicMaterial({ color: hue, transparent: true, opacity: 0.7 }));
-  orbit.position.y = 0.42;
-  orbit.rotation.x = Math.PI * 0.38;
-  group.add(orbit);
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.29 * scale, 20), new THREE.MeshBasicMaterial({ color: 0x03070b, transparent: true, opacity: 0.38, depthWrite: false }));
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.01;
-  group.add(shadow);
-
-  const barBg = new THREE.Mesh(new THREE.PlaneGeometry(0.58 * scale, 0.072), new THREE.MeshBasicMaterial({ color: 0x111c20, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false }));
-  barBg.position.set(0, 0.9 * scale, 0);
-  group.add(barBg);
-  const barFill = new THREE.Mesh(new THREE.PlaneGeometry(0.54 * scale, 0.042), new THREE.MeshBasicMaterial({ color: 0x76f4c8, side: THREE.DoubleSide, depthWrite: false }));
-  barFill.position.set(0, 0.9 * scale + 0.002, 0.002);
-  group.add(barFill);
-  group.position.copy(route[0]);
-  group.position.y = 0;
-  boardSpace.add(group);
-
-  return {
-    group, shell, orbit, barFill, health, maxHealth: health, distance: 0,
-    speed: type === 'brute' ? 0.55 : type === 'runner' ? 1.08 : 0.77,
-    slowUntil: 0, slowFactor: 1, radius: type === 'brute' ? 0.36 : 0.27,
-    type, hue, reward: type === 'brute' ? 17 : type === 'runner' ? 8 : 10,
-  };
-}
-
-function setEnemyPosition(enemy) {
-  const distance = Math.min(enemy.distance, totalRouteLength);
-  let segment = 0;
-  while (segment < routeLength.length - 2 && routeLength[segment + 1] < distance) segment++;
-  const span = routeLength[segment + 1] - routeLength[segment];
-  const t = span ? (distance - routeLength[segment]) / span : 0;
-  enemy.group.position.lerpVectors(route[segment], route[segment + 1], t);
-  enemy.group.position.y = 0.03 + Math.sin(performance.now() * 0.004 + enemy.distance) * 0.045;
-  enemy.shell.rotation.x += 0.012;
-  enemy.shell.rotation.y += 0.02;
-  enemy.orbit.rotation.z += 0.018;
-}
-
-function syncEnemyBar(enemy) {
-  const ratio = THREE.MathUtils.clamp(enemy.health / enemy.maxHealth, 0, 1);
-  enemy.barFill.scale.x = Math.max(ratio, 0.001);
-  enemy.barFill.position.x = -0.27 * (1 - ratio) * (enemy.type === 'brute' ? 1.35 : enemy.type === 'runner' ? 0.78 : 1);
-  enemy.barFill.material.color.set(ratio > 0.55 ? '#76f4c8' : ratio > 0.25 ? '#ffca74' : '#ff707b');
-}
-
-function addSparkBurst(position, color, count = 7) {
-  for (let i = 0; i < count; i++) {
-    const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.035 + Math.random() * 0.025, 0), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 }));
-    mesh.position.copy(position);
-    boardSpace.add(mesh);
-    game.sparks.push({ mesh, velocity: new THREE.Vector3((Math.random() - 0.5) * 1.6, 0.7 + Math.random() * 1.2, (Math.random() - 0.5) * 1.6), life: 0.34 + Math.random() * 0.3 });
-  }
-}
-
-function removeEnemy(enemy, escaped = false) {
-  const index = game.enemies.indexOf(enemy);
-  if (index >= 0) game.enemies.splice(index, 1);
-  const position = enemy.group.position.clone().add(new THREE.Vector3(0, 0.4, 0));
-  boardSpace.remove(enemy.group);
-  enemy.group.traverse((object) => {
-    if (object.geometry && object !== enemy.group) object.geometry.dispose();
+  controller.addEventListener('disconnected',()=>{if(state.leftController===controller)state.leftController=null;if(state.rightController===controller)state.rightController=null;});
+  controller.addEventListener('select',()=>{
+    const origin=new THREE.Vector3();const q=new THREE.Quaternion();controller.getWorldPosition(origin);controller.getWorldQuaternion(q);controllerRay.set(0,0,-1).applyQuaternion(q);
+    raycaster.set(origin,controllerRay);
+    const hit=raycaster.intersectObjects(vrTargets,false)[0];
+    if(hit&&hit.object.userData.action==='launch'){startWave();return;}
+    if(controller.userData.handedness==='right')startAimRay(controller);
   });
-  if (escaped) {
-    game.lives = Math.max(0, game.lives - 1);
-    ping(170, 0.1, 0.045);
-    toast('A rift crawler breached the perimeter', true);
-    if (game.lives <= 0) finishGame();
-  } else {
-    game.credits += enemy.reward;
-    game.waveKills++;
-    addSparkBurst(position, enemy.hue, enemy.type === 'brute' ? 12 : 8);
-    ping(420 + Math.random() * 120, 0.055, 0.025);
-  }
-  syncUi();
 }
 
-function damageEnemy(enemy, damage, sourceType) {
-  if (!game.enemies.includes(enemy)) return;
-  enemy.health -= damage;
-  if (sourceType === 'cryo') {
-    enemy.slowUntil = performance.now() / 1000 + 1.9;
-    enemy.slowFactor = 0.56;
-  }
-  syncEnemyBar(enemy);
-  enemy.shell.material.emissiveIntensity = 2.3;
-  setTimeout(() => { if (enemy.shell.parent) enemy.shell.material.emissiveIntensity = 1.0; }, 75);
-  if (enemy.health <= 0) removeEnemy(enemy);
-}
+const vrButton=VRButton.createButton(renderer,{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
+vrButton.classList.add('VRButton');document.body.appendChild(vrButton);
+vrButton.style.display='none';
+renderer.xr.addEventListener('sessionstart',()=>{vrFrame.visible=true;vrLaunchMesh.visible=true;vrStatusMesh.visible=true;document.querySelector('#scene-hint').style.display='none';showToast('Aim with your right hand. Squeeze the trigger to loose.');});
+renderer.xr.addEventListener('sessionend',()=>{vrFrame.visible=false;vrLaunchMesh.visible=false;vrStatusMesh.visible=false;document.querySelector('#scene-hint').style.display='';});
+if(navigator.xr?.isSessionSupported){navigator.xr.isSessionSupported('immersive-vr').then(supported=>{vrButton.style.display=supported?'':'none';}).catch(()=>{vrButton.style.display='none';});}
 
-function fire(tower, target) {
-  const config = tower.config;
-  const color = config.color;
-  const projectile = new THREE.Mesh(new THREE.SphereGeometry(tower.type === 'mortar' ? 0.105 : 0.075, 12, 10), new THREE.MeshBasicMaterial({ color }));
-  projectile.position.set(tower.x, 0.98, tower.z);
-  boardSpace.add(projectile);
-  const glow = new THREE.PointLight(config.glow, 1.1, 1.0, 2);
-  projectile.add(glow);
-  game.shots.push({ mesh: projectile, tower, target, damage: tower.damage, speed: config.speed, splash: config.splash });
-  ping(tower.type === 'mortar' ? 110 : tower.type === 'cryo' ? 650 : 300, 0.045, tower.type === 'mortar' ? 0.018 : 0.009);
-}
-
-function updateTowers(delta, timeSeconds) {
-  for (const tower of game.towers) {
-    tower.cooldown -= delta;
-    if (tower.selectedPulse) {
-      tower.selectedPulse.material.opacity = 0.47 + Math.sin(timeSeconds * 3.5) * 0.14;
-    }
-    let target = null;
-    for (const enemy of game.enemies) {
-      if (enemy.group.position.distanceTo(new THREE.Vector3(tower.x, 0.1, tower.z)) <= tower.range) {
-        if (!target || enemy.distance > target.distance) target = enemy;
-      }
-    }
-    if (target) {
-      tower.gun.rotation.y = Math.atan2(target.group.position.x - tower.x, target.group.position.z - tower.z);
-      if (tower.cooldown <= 0) {
-        fire(tower, target);
-        tower.cooldown = tower.cadence;
-      }
-    }
-  }
-}
-
-function updateShots(delta) {
-  for (let i = game.shots.length - 1; i >= 0; i--) {
-    const shot = game.shots[i];
-    if (!game.enemies.includes(shot.target)) {
-      boardSpace.remove(shot.mesh);
-      shot.mesh.geometry.dispose();
-      shot.mesh.material.dispose();
-      game.shots.splice(i, 1);
-      continue;
-    }
-    const destination = shot.target.group.position.clone().add(new THREE.Vector3(0, 0.46, 0));
-    const step = destination.sub(shot.mesh.position);
-    const move = shot.speed * delta;
-    if (step.length() <= move + 0.08) {
-      const impact = shot.target.group.position.clone().add(new THREE.Vector3(0, 0.45, 0));
-      boardSpace.remove(shot.mesh);
-      shot.mesh.geometry.dispose();
-      shot.mesh.material.dispose();
-      game.shots.splice(i, 1);
-      addSparkBurst(impact, shot.tower.config.color, shot.splash ? 6 : 3);
-      if (shot.splash) {
-        for (const enemy of [...game.enemies]) {
-          if (enemy.group.position.distanceTo(shot.target.group.position) < shot.splash) damageEnemy(enemy, shot.damage * (enemy === shot.target ? 1 : 0.68), shot.tower.type);
-        }
-      } else damageEnemy(shot.target, shot.damage, shot.tower.type);
-    } else {
-      step.normalize().multiplyScalar(move);
-      shot.mesh.position.add(step);
-    }
-  }
-}
-
-function updateEnemies(delta, now) {
-  for (const enemy of [...game.enemies]) {
-    const slow = now < enemy.slowUntil ? enemy.slowFactor : 1;
-    enemy.distance += enemy.speed * slow * delta;
-    setEnemyPosition(enemy);
-    if (enemy.distance >= totalRouteLength) removeEnemy(enemy, true);
-  }
-}
-
-function updateSparks(delta) {
-  for (let i = game.sparks.length - 1; i >= 0; i--) {
-    const spark = game.sparks[i];
-    spark.life -= delta;
-    spark.velocity.y -= delta * 3.6;
-    spark.mesh.position.addScaledVector(spark.velocity, delta);
-    spark.mesh.rotation.x += delta * 3;
-    spark.mesh.rotation.z += delta * 2;
-    spark.mesh.material.opacity = Math.max(0, spark.life * 2);
-    if (spark.life <= 0) {
-      boardSpace.remove(spark.mesh);
-      spark.mesh.geometry.dispose();
-      spark.mesh.material.dispose();
-      game.sparks.splice(i, 1);
-    }
-  }
-}
-
-function startWave() {
-  if (game.phase === 'active') return;
-  if (game.phase === 'gameover') {
-    restartGame();
-    return;
-  }
-  game.phase = 'active';
-  game.spawnLeft = 6 + game.wave * 2;
-  game.spawnTimer = 0.16;
-  game.waveKills = 0;
-  toast(`Wave ${String(game.wave).padStart(2, '0')} is inbound`);
-  ping(540, 0.12, 0.04);
-  syncUi();
-}
-
-function finishWave() {
-  const bonus = 24 + game.wave * 4;
-  const cleared = game.wave;
-  game.credits += bonus;
-  game.wave++;
-  game.phase = 'standby';
-  toast(`Wave ${String(cleared).padStart(2, '0')} cleared · +${bonus} alloy`);
-  ping(780, 0.16, 0.04);
-  syncUi();
-}
-
-function finishGame() {
-  game.phase = 'gameover';
-  syncUi();
-  ui.modalKicker.textContent = 'OUTPOST OVERRUN';
-  ui.modalTitle.textContent = 'The rift broke through.';
-  ui.modalCopy.textContent = `Your outpost held through wave ${String(Math.max(1, game.wave - 1)).padStart(2, '0')}. Rebuild the line and try a new defense plan.`;
-  ui.modalOk.textContent = 'REDEPLOY AT OUTPOST 09';
-  ui.modal.hidden = false;
-}
-
-function restartGame() {
-  for (const enemy of game.enemies) boardSpace.remove(enemy.group);
-  for (const shot of game.shots) boardSpace.remove(shot.mesh);
-  for (const spark of game.sparks) boardSpace.remove(spark.mesh);
-  for (const tower of [...game.towers]) removeTower(tower, false);
-  game.enemies = [];
-  game.shots = [];
-  game.sparks = [];
-  game.towers = [];
-  game.credits = 180;
-  game.lives = 20;
-  game.wave = 1;
-  game.phase = 'standby';
-  game.spawnLeft = 0;
-  game.selectedTower = null;
-  game.buildType = 'pulse';
-  chooseBuildType('pulse');
-  ui.modal.hidden = true;
-  syncUi();
-  toast('Outpost systems restored');
-}
-
-function buyTower(type, gridX, gridZ) {
-  const config = TOWER_DATA[type];
-  if (pathKeys.has(`${gridX},${gridZ}`)) {
-    toast('The road needs to stay clear', true);
-    return;
-  }
-  const occupied = game.towers.some((tower) => tower.gridX === gridX && tower.gridZ === gridZ);
-  if (occupied) {
-    toast('That tile is already defended', true);
-    return;
-  }
-  if (game.credits < config.cost) {
-    toast('Not enough alloy credits', true);
-    return;
-  }
-  game.credits -= config.cost;
-  const tower = makeTower(type, gridX, gridZ);
-  game.towers.push(tower);
-  game.selectedTower = null;
-  ping(760, 0.09, 0.04);
-  toast(`${config.name} deployed`);
-  syncUi();
-}
-
-function setTowerSelection(tower) {
-  if (game.selectedTower && game.selectedTower !== tower) {
-    game.selectedTower.ring.visible = false;
-    game.selectedTower.rangeMesh.visible = false;
-  }
-  game.selectedTower = game.selectedTower === tower ? null : tower;
-  if (game.selectedTower) {
-    tower.ring.visible = true;
-    tower.rangeMesh.visible = true;
-    tower.selectedPulse = tower.rangeMesh;
-  } else {
-    tower.ring.visible = false;
-    tower.rangeMesh.visible = false;
-    tower.selectedPulse = null;
-  }
-  syncUi();
-}
-
-function upgradeSelected() {
-  const tower = game.selectedTower;
-  if (!tower) return;
-  if (tower.level >= 3) {
-    toast('This tower is already max level', true);
-    return;
-  }
-  const price = 80 * tower.level;
-  if (game.credits < price) {
-    toast('Not enough alloy credits', true);
-    return;
-  }
-  game.credits -= price;
-  tower.invested += price;
-  tower.level++;
-  tower.damage *= 1.36;
-  tower.range += 0.18;
-  tower.cadence *= 0.88;
-  tower.ring.geometry.dispose();
-  tower.rangeMesh.geometry.dispose();
-  tower.ring.geometry = new THREE.RingGeometry(tower.range - 0.014, tower.range + 0.014, 64);
-  tower.rangeMesh.geometry = new THREE.CircleGeometry(tower.range, 64);
-  toast(`${tower.config.name} upgraded to level ${tower.level}`);
-  ping(700, 0.12, 0.035);
-  syncUi();
-}
-
-function removeTower(tower, refund = true) {
-  const index = game.towers.indexOf(tower);
-  if (index >= 0) game.towers.splice(index, 1);
-  if (refund) {
-    const amount = Math.round(tower.invested * 0.58);
-    game.credits += amount;
-    toast(`Tower sold · +${amount} alloy`);
-    ping(360, 0.07, 0.03);
-  }
-  if (game.selectedTower === tower) game.selectedTower = null;
-  boardSpace.remove(tower.root);
-  tower.root.traverse((object) => {
-    if (object.geometry) object.geometry.dispose();
-    if (object.material && object.material.dispose) object.material.dispose();
-  });
-  for (let i = towerHitMeshes.length - 1; i >= 0; i--) if (!towerHitMeshes[i].userData.tower || towerHitMeshes[i].userData.tower === tower) towerHitMeshes.splice(i, 1);
-  syncUi();
-}
-
-function chooseBuildType(type) {
-  game.buildType = type;
-  document.querySelectorAll('.tower-card').forEach((card) => card.classList.toggle('active', card.dataset.tower === type));
-  const data = TOWER_DATA[type];
-  ui.status.textContent = `${data.name.toUpperCase()} SELECTED`;
-  setVrState();
-}
-
-function setVrState() {
-  if (vrCards.pulse) {
-    for (const [type, card] of Object.entries(vrCards)) {
-      const chosen = game.buildType === type;
-      updateTextPlane(card, `${chosen ? '▣  ' : ''}${TOWER_DATA[type].name.toUpperCase()}`, {
-        size: 32,
-        color: type === 'mortar' ? '#ffd2a0' : type === 'cryo' ? '#d4e3ff' : '#9bfff1',
-        bg: chosen ? '#174244' : '#0d2029',
-        accent: type === 'mortar' ? '#ffb772' : type === 'cryo' ? '#9dc2ff' : '#65f1d6',
-        sub: `${type === 'pulse' ? 'FAST FIRE' : type === 'mortar' ? 'HEAVY BLAST' : 'CHILL FIELD'}  ·  ${TOWER_DATA[type].cost} ◈`,
-      });
-    }
-    if (vrAction.launch) {
-      updateTextPlane(vrAction.launch, game.phase === 'active' ? 'WAVE INBOUND' : game.phase === 'gameover' ? 'REDEPLOY' : 'LAUNCH WAVE', { size: 34, color: '#b9fff1', bg: game.phase === 'active' ? '#192d34' : '#10524b', accent: '#65f1d6', sub: game.phase === 'active' ? 'DEFENSE SYSTEMS ACTIVE' : 'SEND THE SWARM' });
-      updateTextPlane(vrAction.speed, `SPEED  ${game.speed}×`, { size: 32, color: '#d9e8ee', bg: '#142833', accent: '#86aeb5', sub: 'RUNTIME' });
-      const tower = game.selectedTower;
-      updateTextPlane(vrAction.upgrade, tower ? tower.level >= 3 ? 'MAX TIER' : 'UPGRADE' : 'SELECT TOWER', { size: 29, color: '#b9fff1', bg: '#0d2d31', accent: '#65f1d6', sub: tower && tower.level < 3 ? `NEXT TIER  ·  ${80 * tower.level} ◈` : tower ? 'LEVEL 3 REACHED' : 'AIM AT A TOWER' });
-      updateTextPlane(vrAction.sell, tower ? 'SELL TOWER' : 'SELL', { size: 29, color: '#ffddb5', bg: '#33251e', accent: '#ffb772', sub: tower ? `RECOVER  ·  ${Math.round(tower.invested * 0.58)} ◈` : 'RECOVER ALLOY' });
-    }
-  }
-}
-
-function syncUi() {
-  ui.credits.textContent = game.credits;
-  ui.lives.textContent = game.lives;
-  ui.wave.textContent = String(game.wave).padStart(2, '0');
-  ui.waveCount.textContent = `Wave ${String(game.wave).padStart(2, '0')}`;
-  ui.waveState.textContent = game.phase === 'active' ? 'ENGAGED' : game.phase === 'gameover' ? 'OVERRUN' : 'STANDBY';
-  ui.waveState.style.color = game.phase === 'active' ? '#ffbe75' : game.phase === 'gameover' ? '#ff808a' : '';
-  ui.waveLabel.textContent = game.phase === 'active' ? 'SWARM DETECTED' : 'NEXT INBOUND';
-  const pips = document.querySelector('#life-pips');
-  if (pips.childElementCount !== 10) pips.innerHTML = Array.from({ length: 10 }, () => '<i></i>').join('');
-  [...pips.children].forEach((pip, index) => pip.classList.toggle('off', index >= Math.ceil(game.lives / 2)));
-  ui.launch.disabled = game.phase === 'active';
-  ui.launch.querySelector('strong').textContent = game.phase === 'active' ? `${game.enemies.length + game.spawnLeft} enemies incoming` : game.phase === 'gameover' ? 'Redeploy outpost' : game.wave > 1 ? 'Launch next wave' : 'Launch wave';
-  ui.launch.querySelector('small').textContent = game.phase === 'active' ? 'DEFENSES ARE ENGAGED' : game.phase === 'gameover' ? 'START A NEW RUN' : 'THE SWARM IS WAITING';
-  ui.speed.querySelector('strong').textContent = `${game.speed}×`;
-  if (game.selectedTower) {
-    const tower = game.selectedTower;
-    ui.selection.hidden = false;
-    ui.selectedName.textContent = tower.config.name;
-    ui.selectedLevel.textContent = `LEVEL ${tower.level}`;
-    ui.upgradeCost.textContent = tower.level >= 3 ? 'MAX' : `${80 * tower.level} ◈`;
-    ui.upgrade.disabled = tower.level >= 3;
-    ui.upgrade.style.opacity = tower.level >= 3 ? '0.5' : '';
-    ui.sell.querySelector('span')?.remove();
-    ui.sell.textContent = `SELL +${Math.round(tower.invested * 0.58)} ◈`;
-  } else ui.selection.hidden = true;
-  setVrState();
-}
-
-function toast(message, warning = false) {
-  ui.toast.textContent = message;
-  ui.toast.classList.toggle('warn', warning);
-  ui.toast.classList.add('show');
-  clearTimeout(game.toastTimer);
-  game.toastTimer = setTimeout(() => ui.toast.classList.remove('show'), 1900);
-}
-
-function ping(frequency, duration, volume) {
-  if (!game.audioEnabled) return;
-  try {
-    if (!game.audio) game.audio = new AudioContext();
-    if (game.audio.state === 'suspended') game.audio.resume();
-    const oscillator = game.audio.createOscillator();
-    const gain = game.audio.createGain();
-    oscillator.type = 'sine';
-    oscillator.frequency.setValueAtTime(frequency, game.audio.currentTime);
-    oscillator.frequency.exponentialRampToValueAtTime(Math.max(55, frequency * 0.7), game.audio.currentTime + duration);
-    gain.gain.setValueAtTime(volume, game.audio.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, game.audio.currentTime + duration);
-    oscillator.connect(gain);
-    gain.connect(game.audio.destination);
-    oscillator.start();
-    oscillator.stop(game.audio.currentTime + duration + 0.02);
-  } catch { /* Audio stays optional when a device does not support Web Audio. */ }
-}
-
-makeBoard();
-
-const raycaster = new THREE.Raycaster();
-const pointer = new THREE.Vector2();
-const targetObjects = () => [...game.cells, ...towerHitMeshes];
-
-function findTarget(object) {
-  let current = object;
-  while (current) {
-    if (current.userData?.kind === 'action') return current;
-    if (current.userData?.kind === 'tile') return current;
-    if (current.userData?.tower) return current;
-    current = current.parent;
-  }
-  return null;
-}
-
-function useTarget(target) {
-  if (!target) return;
-  if (target.userData.kind === 'action') {
-    const action = target.userData.action;
-    if (action.startsWith('tower:')) chooseBuildType(action.split(':')[1]);
-    else if (action === 'launch') startWave();
-    else if (action === 'speed') toggleSpeed();
-    else if (action === 'upgrade') upgradeSelected();
-    else if (action === 'sell' && game.selectedTower) removeTower(game.selectedTower);
-    return;
-  }
-  if (target.userData.kind === 'tile') {
-    buyTower(game.buildType, target.userData.gridX, target.userData.gridZ);
-    return;
-  }
-  if (target.userData.tower) setTowerSelection(target.userData.tower);
-}
-
-canvas.addEventListener('pointermove', (event) => {
-  if (renderer.xr.isPresenting) return;
-  const rect = canvas.getBoundingClientRect();
-  pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-  pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-  raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObjects(targetObjects(), false).find((entry) => !entry.object.userData.decoration);
-  const target = hit ? findTarget(hit.object) : null;
-  if (game.hoverCell) game.hoverCell.scale.setScalar(1);
-  game.hoverCell = null;
-  if (target?.userData.kind === 'tile' && !target.userData.onRoad) {
-    target.scale.setScalar(1.035);
-    game.hoverCell = target;
-  }
-  canvas.style.cursor = target ? 'pointer' : 'default';
+let pointerLocked=false;
+canvas.addEventListener('click',event=>{
+  if(renderer.xr.isPresenting)return;
+  if(document.pointerLockElement!==canvas){canvas.requestPointerLock?.();}
+  const origin=new THREE.Vector3();camera.getWorldPosition(origin);
+  const direction=new THREE.Vector3();camera.getWorldDirection(direction);
+  fireArrow(origin,direction);
 });
+document.addEventListener('pointerlockchange',()=>{pointerLocked=document.pointerLockElement===canvas;document.querySelector('#scene-hint').innerHTML=pointerLocked?'<span class="hint-key">ESC</span><span>RELEASE MOUSE</span><b>·</b><span>CLICK TO SHOOT</span>':'<span class="hint-key">MOUSE</span><span>CLICK VIEW TO AIM</span><b>·</b><span>CLICK TO SHOOT</span><b>·</b><span>SPACE: NEXT WAVE</span>';});
+document.addEventListener('mousemove',event=>{if(!pointerLocked||renderer.xr.isPresenting)return;state.desktopYaw-=event.movementX*.0018;state.desktopPitch=THREE.MathUtils.clamp(state.desktopPitch-event.movementY*.0018,-.82,.55);playerRig.rotation.y=state.desktopYaw;camera.rotation.x=state.desktopPitch;});
 
-canvas.addEventListener('pointerleave', () => {
-  if (game.hoverCell) game.hoverCell.scale.setScalar(1);
-  game.hoverCell = null;
-  canvas.style.cursor = 'default';
-});
+ui.launch.addEventListener('click',startWave);
+document.querySelector('#sound-toggle').addEventListener('click',event=>{state.audioOn=!state.audioOn;event.currentTarget.textContent=state.audioOn?'♫':'♪';event.currentTarget.style.opacity=state.audioOn?'1':'.48';showToast(state.audioOn?'Sound on':'Sound off');});
+document.querySelector('#help-button').addEventListener('click',()=>{ui.modalKicker.textContent="DEFENDER'S FIELD GUIDE";ui.modalTitle.textContent='The tower is yours.';ui.modalCopy.textContent='You are Fanman VR, posted on the North Watchtower. Raiders are coming up the road. Keep the gate intact.';ui.modalOk.textContent='TAKE THE WATCH';ui.modal.hidden=false;});
+document.querySelector('#modal-close').addEventListener('click',()=>ui.modal.hidden=true);
+ui.modalOk.addEventListener('click',()=>{if(state.phase==='gameover')restart();else ui.modal.hidden=true;});
+ui.modal.addEventListener('pointerdown',event=>{if(event.target===ui.modal)ui.modal.hidden=true;});
+window.addEventListener('keydown',event=>{if(event.code==='Space'){event.preventDefault();startWave();}if(event.key==='Escape'&&!ui.modal.hidden)ui.modal.hidden=true;});
 
-canvas.addEventListener('pointerdown', (event) => {
-  if (renderer.xr.isPresenting || event.button !== 0) return;
-  const rect = canvas.getBoundingClientRect();
-  pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-  pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-  raycaster.setFromCamera(pointer, camera);
-  const hit = raycaster.intersectObjects(targetObjects(), false)[0];
-  const target = hit ? findTarget(hit.object) : null;
-  if (target?.userData.kind === 'tile') {
-    if (target.userData.onRoad) { toast('Build beside the route, not on it', true); return; }
-    useTarget(target);
-  } else if (target?.userData.tower) useTarget(target);
-});
-
-document.querySelectorAll('.tower-card').forEach((card) => card.addEventListener('click', () => chooseBuildType(card.dataset.tower)));
-ui.launch.addEventListener('click', startWave);
-ui.speed.addEventListener('click', toggleSpeed);
-ui.upgrade.addEventListener('click', upgradeSelected);
-ui.sell.addEventListener('click', () => { if (game.selectedTower) removeTower(game.selectedTower); });
-
-function toggleSpeed() {
-  game.speed = game.speed === 1 ? 2 : 1;
-  syncUi();
-}
-
-document.querySelector('#sound-toggle').addEventListener('click', (event) => {
-  game.audioEnabled = !game.audioEnabled;
-  event.currentTarget.style.color = game.audioEnabled ? '' : '#657881';
-  event.currentTarget.textContent = game.audioEnabled ? '♫' : '♪';
-  toast(game.audioEnabled ? 'Sound on' : 'Sound off');
-});
-document.querySelector('#help-button').addEventListener('click', () => {
-  ui.modalKicker.textContent = 'FIELD GUIDE';
-  ui.modalTitle.textContent = 'Hold the line.';
-  ui.modalCopy.textContent = 'Pick a tower, place it beside the road, then send in the next wave. Your defenses aim automatically.';
-  ui.modalOk.textContent = 'BACK TO OUTPOST';
-  ui.modal.hidden = false;
-});
-document.querySelector('#modal-close').addEventListener('click', () => { ui.modal.hidden = true; });
-ui.modalOk.addEventListener('click', () => {
-  if (game.phase === 'gameover') restartGame();
-  else ui.modal.hidden = true;
-});
-ui.modal.addEventListener('pointerdown', (event) => { if (event.target === ui.modal) ui.modal.hidden = true; });
-window.addEventListener('keydown', (event) => {
-  if (event.key === '1' || event.key === '2' || event.key === '3') chooseBuildType(['pulse', 'mortar', 'cryo'][Number(event.key) - 1]);
-  if (event.code === 'Space') { event.preventDefault(); startWave(); }
-  if (event.key.toLowerCase() === 'v' && navigator.xr) vrButton.click();
-  if (event.key === 'Escape' && !ui.modal.hidden) ui.modal.hidden = true;
-});
-
-const vrButton = VRButton.createButton(renderer, { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] });
-vrButton.classList.add('VRButton');
-document.body.appendChild(vrButton);
-vrButton.style.position = 'absolute';
-vrButton.style.top = '18px';
-vrButton.style.right = '20px';
-vrButton.style.bottom = 'auto';
-vrButton.style.left = 'auto';
-vrButton.style.width = '76px';
-vrButton.style.height = '30px';
-
-const controllerLines = [];
-for (let index = 0; index < 2; index++) {
-  const controller = renderer.xr.getController(index);
-  const lineGeometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
-  const line = new THREE.Line(lineGeometry, new THREE.LineBasicMaterial({ color: 0x78f8df, transparent: true, opacity: 0.69 }));
-  line.scale.z = 4.8;
-  controller.add(line);
-  scene.add(controller);
-  controller.addEventListener('select', () => {
-    raycaster.setFromXRController(controller);
-    const hits = raycaster.intersectObjects([...uiTargets, ...targetObjects()], true);
-    for (const hit of hits) {
-      const target = findTarget(hit.object);
-      if (target && !target.userData.decoration) { useTarget(target); break; }
-    }
-  });
-  controllerLines.push(line);
-}
-
-renderer.xr.addEventListener('sessionstart', () => {
-  boardSpace.position.set(0, -0.58, -3.85);
-  boardSpace.scale.setScalar(0.76);
-  scene.fog.density = 0.006;
-  document.querySelector('#scene-hint').style.display = 'none';
-  toast('Aim with a controller and squeeze the trigger');
-});
-renderer.xr.addEventListener('sessionend', () => {
-  boardSpace.position.set(0, 0, 0);
-  boardSpace.scale.setScalar(1);
-  scene.fog.density = 0.014;
-  document.querySelector('#scene-hint').style.display = '';
-  syncUi();
-});
-
-function resize() {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
-  camera.aspect = width / height;
-  camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.8));
-  renderer.setSize(width, height, false);
-}
-window.addEventListener('resize', resize);
-
-function animate(time) {
-  const now = time / 1000;
-  const dt = Math.min(renderer.xr.isPresenting ? 0.04 : 0.05, game.lastTime === undefined ? 0 : (time - game.lastTime) / 1000) * game.speed;
-  game.lastTime = time;
-  if (game.phase === 'active') {
-    if (game.spawnLeft > 0) {
-      game.spawnTimer -= dt;
-      if (game.spawnTimer <= 0) {
-        game.enemies.push(makeEnemy(game.wave));
-        game.spawnLeft--;
-        game.spawnTimer = Math.max(0.56, 1.18 - game.wave * 0.025);
-        syncUi();
-      }
-    }
-    updateEnemies(dt, now);
-    updateTowers(dt, now);
-    updateShots(dt);
-    if (game.spawnLeft === 0 && game.enemies.length === 0 && game.phase === 'active') finishWave();
-  }
-  updateSparks(dt);
-  renderer.render(scene, camera);
-}
-
-chooseBuildType('pulse');
-syncUi();
-renderer.setAnimationLoop(animate);
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.65));renderer.setSize(innerWidth,innerHeight,false);}
+window.addEventListener('resize',resize);
+const resizeObserver=new ResizeObserver(resize);resizeObserver.observe(canvas);
+function animate(ms){const dt=Math.min(.045,state.lastTime?(ms-state.lastTime)/1000:0);state.lastTime=ms;updateCombat(dt,ms/1000);renderer.render(scene,camera);}
+const initialPips=Array.from({length:10},()=>'<i></i>').join('');ui.pips.innerHTML=initialPips;
+syncUI();renderer.setAnimationLoop(animate);

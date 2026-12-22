@@ -81,6 +81,7 @@ const pathLength = pathCurve.getLength();
 const state = {
   health: 20, wave: 1, weaponIndex: 0, kills: 0, phase: 'ready', spawnLeft: 0, spawnClock: 0,
   enemies: [], arrows: [], sparks: [], controllers: [], rightController: null, leftController: null,
+  drawnArrow: null, drawStart: null, movementSpeed: 2.7,
   desktopPitch: -0.075, desktopYaw: 0, lastTime: 0, toastTimeout: null, audioOn: true, audio: null,
   shotsThisWave: 0, hitsThisWave: 0,
 };
@@ -275,6 +276,16 @@ let desktopBow = makeBow(WEAPONS[0],false);bowHolder.add(desktopBow);
 const vrBow = makeBow(WEAPONS[0],true);
 let vrBowAttached=false;
 
+// A visible back quiver gives the draw action a clear source when the player turns.
+const backQuiver=new THREE.Group();backQuiver.position.set(-.28,1.23,.34);playerRig.add(backQuiver);
+add(backQuiver,new THREE.CylinderGeometry(.12,.16,.48,10),leatherMat,[0,0,0]);
+for(let i=0;i<5;i++){
+  const shaft=add(backQuiver,new THREE.CylinderGeometry(.012,.016,.82,6),woodMat,[(i-2)*.045,.48,0]);
+  shaft.rotation.z=(i-2)*.035;
+  add(backQuiver,new THREE.ConeGeometry(.035,.12,5),ironMat,[(i-2)*.045,.95,0]);
+  add(backQuiver,new THREE.BoxGeometry(.012,.12,.06),mat(i%2?'#aa654b':'#d6bb91',.84),[(i-2)*.045,.15,.025]);
+}
+
 function makeArrow() {
   const root=new THREE.Group();
   const shaft=add(root,new THREE.CylinderGeometry(.015,.019,.92,7),mat('#8a6640',.62),[0,0,0]);
@@ -349,7 +360,7 @@ function showToast(message,warning=false){ui.toast.textContent=message;ui.toast.
 function chirp(freq=360,duration=.09,gainValue=.025){if(!state.audioOn)return;try{state.audio??=new AudioContext();if(state.audio.state==='suspended')state.audio.resume();const osc=state.audio.createOscillator(),gain=state.audio.createGain();osc.type='triangle';osc.frequency.setValueAtTime(freq,state.audio.currentTime);osc.frequency.exponentialRampToValueAtTime(Math.max(65,freq*.62),state.audio.currentTime+duration);gain.gain.setValueAtTime(gainValue,state.audio.currentTime);gain.gain.exponentialRampToValueAtTime(.0001,state.audio.currentTime+duration);osc.connect(gain);gain.connect(state.audio.destination);osc.start();osc.stop(state.audio.currentTime+duration+.02);}catch{}}
 
 function burst(position,color=0x896a40,count=5){for(let i=0;i<count;i++){const mesh=new THREE.Mesh(new THREE.SphereGeometry(.025+Math.random()*.025,6,5),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.92}));mesh.position.copy(position);scene.add(mesh);state.sparks.push({mesh,v:new THREE.Vector3((Math.random()-.5)*2,Math.random()*1.6,(Math.random()-.5)*2),life:.28+Math.random()*.2});}}
-function fireArrow(origin,direction){
+function fireArrow(origin,direction,power=1){
   if(state.phase==='gameover')return;
   if(state.phase!=='active'){showToast('Start the wave before loosing an arrow.',true);return;}
   const arrow=makeArrow();
@@ -357,7 +368,7 @@ function fireArrow(origin,direction){
   arrow.position.copy(origin).addScaledVector(dir,.42).add(new THREE.Vector3(0,-.08,0));
   arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);
   scene.add(arrow);
-  state.arrows.push({mesh:arrow,velocity:dir.clone().multiplyScalar(WEAPONS[state.weaponIndex].speed),damage:WEAPONS[state.weaponIndex].damage,life:2.1});
+  state.arrows.push({mesh:arrow,velocity:dir.clone().multiplyScalar(WEAPONS[state.weaponIndex].speed*power),damage:WEAPONS[state.weaponIndex].damage*power,life:2.1});
   state.shotsThisWave++;chirp(220+state.weaponIndex*27,.06,.018);
 }
 function hitEnemy(enemy,damage,point){
@@ -372,6 +383,7 @@ function breach(enemy){
 }
 
 function updateCombat(dt,time){
+  updateQuestMovement(dt);
   if(state.phase==='active'){
     state.spawnClock-=dt;
     if(state.spawnLeft>0&&state.spawnClock<=0){spawnEnemy();state.spawnLeft--;state.spawnClock=Math.max(.72,1.65-state.wave*.035);syncUI();}
@@ -397,8 +409,7 @@ function startWave(){
 }
 function finishWave(){
   state.phase='clear';
-  if(state.weaponIndex<WEAPONS.length-1){const previous=WEAPONS[state.weaponIndex].name;state.weaponIndex++;const next=WEAPONS[state.weaponIndex];desktopBow.removeFromParent();desktopBow=makeBow(next,false);bowHolder.add(desktopBow);for(const controller of state.controllers)if(controller.userData.handedness==='left'){const old=controller.getObjectByName('fanman-bow');if(old)controller.remove(old);const refreshed=makeBow(next,true);refreshed.name='fanman-bow';controller.add(refreshed);}showToast(`Wave survived. ${next.name} earned.`,false);}
-  else showToast('The tower holds. Your bow is fully mastered.');
+  showToast(state.weaponIndex<WEAPONS.length-1?'Wave survived. Visit the wall armory to upgrade.':'The tower holds. Your bow is fully mastered.');
   state.wave++;chirp(620,.2,.045);syncUI();
 }
 function gameOver(){
@@ -423,64 +434,98 @@ function syncUI(){
   ui.upgradeLabel.textContent=state.weaponIndex===WEAPONS.length-1?'MASTER BOW':'NEXT WAVE UPGRADE';
   [...ui.pips.children].forEach((pip,i)=>pip.classList.toggle('off',i>=state.health/2));
   ui.arrows.textContent='∞';
-  if(vrLaunchMesh)updatePanel(vrLaunchMesh,state.phase==='active'?'RAID IN PROGRESS':state.phase==='gameover'?'DEFEND AGAIN':state.phase==='clear'?'NEXT WAVE':'START WAVE',state.phase==='active'?'AIM AND LOOSE':`WAVE ${String(state.wave).padStart(2,'0')}  ·  ${WEAPONS[state.weaponIndex].name}`);
-  if(vrStatusMesh)updatePanel(vrStatusMesh,`${WEAPONS[state.weaponIndex].name.toUpperCase()}  ·  ${WEAPONS[state.weaponIndex].damage} DMG`,`TOWER ${state.health}/20     WAVE ${String(state.wave).padStart(2,'0')}`);
+  if(armoryMesh)updateArmory();
 }
 
 function updatePanel(mesh,title,subtitle){
   const c=mesh.userData.canvas,ctx=mesh.userData.ctx;ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle='#29251d';ctx.fillRect(0,0,c.width,c.height);ctx.strokeStyle='#d0aa66';ctx.lineWidth=5;ctx.strokeRect(3,3,c.width-6,c.height-6);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#f0d8a8';ctx.font='700 34px Arial';ctx.fillText(title,c.width/2,42,c.width-22);ctx.fillStyle='#d3c5a6';ctx.font='500 20px Arial';ctx.fillText(subtitle,c.width/2,77,c.width-22);mesh.userData.texture.needsUpdate=true;
 }
 function panel(title,subtitle,w,h){const c=document.createElement('canvas');c.width=640;c.height=112;const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,side:THREE.DoubleSide}));mesh.userData.canvas=c;mesh.userData.ctx=c.getContext('2d');mesh.userData.texture=mesh.material.map;updatePanel(mesh,title,subtitle);return mesh;}
-let vrLaunchMesh=null,vrStatusMesh=null,vrFrame=null;
-function buildVrHud(){
-  vrFrame=add(camera,new THREE.PlaneGeometry(1.34,.35),new THREE.MeshBasicMaterial({color:'#26241e',transparent:true,opacity:.94,side:THREE.DoubleSide}),[0,-.68,-1.65],false,false);vrFrame.userData.decoration=true;
-  vrLaunchMesh=panel('START WAVE','AIM AND LOOSE',1.3,.23);vrLaunchMesh.position.set(0,-.67,-1.62);vrLaunchMesh.userData.action='launch';camera.add(vrLaunchMesh);
-  vrStatusMesh=panel('ROUGH BOW','TOWER 20/20  WAVE 01',1.46,.25);vrStatusMesh.position.set(0,.67,-1.68);camera.add(vrStatusMesh);
-  vrFrame.visible=false;vrLaunchMesh.visible=false;vrStatusMesh.visible=false;
+let armoryMesh=null;
+function updateArmory(){
+  const c=armoryMesh.userData.canvas,ctx=armoryMesh.userData.ctx;
+  ctx.clearRect(0,0,c.width,c.height);ctx.fillStyle='#211f19';ctx.fillRect(0,0,c.width,c.height);
+  ctx.strokeStyle='#d0aa66';ctx.lineWidth=7;ctx.strokeRect(5,5,c.width-10,c.height-10);
+  ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#e5bd73';ctx.font='700 32px Arial';ctx.fillText('FANMAN  /  TOWER ARMORY',320,45);
+  ctx.fillStyle='#eee0c2';ctx.font='700 27px Arial';ctx.fillText(WEAPONS[state.weaponIndex].name,320,100);
+  ctx.fillStyle='#c6b99b';ctx.font='20px Arial';ctx.fillText(`${WEAPONS[state.weaponIndex].damage} DAMAGE   ·   WAVE ${String(state.wave).padStart(2,'0')}`,320,137);
+  ctx.fillStyle='#6c512e';ctx.fillRect(20,184,286,86);ctx.fillRect(334,184,286,86);
+  ctx.strokeStyle='#d0aa66';ctx.lineWidth=2;ctx.strokeRect(20,184,286,86);ctx.strokeRect(334,184,286,86);
+  ctx.fillStyle='#f4dfb2';ctx.font='700 24px Arial';ctx.fillText('UPGRADE BOW',163,216);ctx.fillText('START WAVE',477,216);
+  ctx.fillStyle='#cbbd9e';ctx.font='17px Arial';ctx.fillText(state.weaponIndex<WEAPONS.length-1?`NEXT: ${WEAPONS[state.weaponIndex+1].name}`:'BOW FULLY MASTERED',163,246);
+  ctx.fillText(state.phase==='active'?'RAID IN PROGRESS':'READY TO DEFEND',477,246);armoryMesh.userData.texture.needsUpdate=true;
+}
+function buildArmory(){
+  add(scene,new THREE.BoxGeometry(1.95,1.18,.16),timberMat,[0,4.72,3.08]);
+  const c=document.createElement('canvas');c.width=640;c.height=300;const texture=new THREE.CanvasTexture(c);texture.colorSpace=THREE.SRGBColorSpace;
+  armoryMesh=new THREE.Mesh(new THREE.PlaneGeometry(1.78,.84),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
+  armoryMesh.position.set(0,4.72,2.985);armoryMesh.rotation.y=Math.PI;armoryMesh.userData={canvas:c,ctx:c.getContext('2d'),texture};scene.add(armoryMesh);updateArmory();
+}
+function upgradeWeapon(){
+  if(state.phase==='active'){showToast('The armory is locked during a raid.',true);return;}
+  if(state.weaponIndex>=WEAPONS.length-1){showToast('Your bow is fully mastered.');return;}
+  state.weaponIndex++;const next=WEAPONS[state.weaponIndex];
+  desktopBow.removeFromParent();desktopBow=makeBow(next,false);bowHolder.add(desktopBow);
+  for(const c of state.controllers)if(c.userData.handedness==='left'){c.getObjectByName('fanman-bow')?.removeFromParent();const bow=makeBow(next,true);bow.name='fanman-bow';c.add(bow);}
+  showToast(`${next.name} ready at the armory.`);syncUI();
 }
 
-addTerrain();addTower();
+addTerrain();addTower();buildArmory();
 for(let i=0;i<10;i++){const t=i/10,p=pathCurve.getPointAt(t);const post=add(scene,new THREE.CylinderGeometry(.11,.17,1.5,7),mat('#4a3927',.93),[p.x+(i%2?1:-1)*2.1,.6,p.z]);post.rotation.z=(Math.random()-.5)*.17;}
 const bannerPole=add(scene,new THREE.CylinderGeometry(.045,.07,4.7,8),ironMat,[-3.1,6.2,2.5]);
 const banner=add(scene,new THREE.PlaneGeometry(1.6,1.0),mat('#6b4431',.95,0,{side:THREE.DoubleSide}),[-2.3,7.3,2.5]);
 banner.rotation.y=-.28;
 
-const vrHud=new THREE.Group();camera.add(vrHud);buildVrHud();
-const vrTargets=[vrLaunchMesh];
 const raycaster=new THREE.Raycaster();
 const controllerRay=new THREE.Vector3();
-function startAimRay(controller){const q=new THREE.Quaternion();controller.getWorldQuaternion(q);controllerRay.set(0,0,-1).applyQuaternion(q);const origin=new THREE.Vector3();controller.getWorldPosition(origin);fireArrow(origin,controllerRay);}
+function startDrawing(controller){
+  if(controller!==state.rightController||state.drawnArrow)return;
+  const arrow=makeArrow();controller.add(arrow);arrow.position.set(0,-.04,-.36);arrow.rotation.x=-Math.PI/2;
+  state.drawnArrow=arrow;state.drawStart=new THREE.Vector3();controller.getWorldPosition(state.drawStart);
+}
+function releaseArrow(){
+  if(!state.drawnArrow||!state.rightController)return;
+  const hand=new THREE.Vector3();state.rightController.getWorldPosition(hand);const pull=state.drawStart.distanceTo(hand);
+  const arrow=state.drawnArrow;state.drawnArrow=null;state.drawStart=null;if(pull<.16){arrow.removeFromParent();return;}
+  const direction=new THREE.Vector3(0,0,-1).applyQuaternion(state.leftController.getWorldQuaternion(new THREE.Quaternion())).normalize();
+  const origin=new THREE.Vector3();arrow.getWorldPosition(origin);arrow.removeFromParent();fireArrow(origin,direction,Math.min(1.5,pull/.55));
+}
+function interactArmory(controller){
+  controllerRay.set(0,0,-1).applyQuaternion(controller.getWorldQuaternion(new THREE.Quaternion())).normalize();const origin=new THREE.Vector3();controller.getWorldPosition(origin);raycaster.set(origin,controllerRay);
+  const hit=raycaster.intersectObject(armoryMesh,false)[0];if(!hit)return;
+  if(hit.uv.x<.5)upgradeWeapon();else if(state.phase!=='active')startWave();
+}
+function updateQuestMovement(dt){
+  if(!renderer.xr.isPresenting)return;const session=renderer.xr.getSession();if(!session)return;
+  const pad=session.inputSources.find(s=>s.handedness==='left'&&s.gamepad)?.gamepad;if(!pad)return;
+  const a=pad.axes,x=a.length>=4?a[2]:a[0],z=a.length>=4?a[3]:a[1];if(Math.hypot(x||0,z||0)<.12)return;
+  const move=new THREE.Vector3(x||0,0,z||0).applyAxisAngle(new THREE.Vector3(0,1,0),playerRig.rotation.y).multiplyScalar(state.movementSpeed*dt);
+  const nx=playerRig.position.x+move.x,nz=playerRig.position.z+move.z;if(Math.hypot(nx,nz)<2.95){playerRig.position.x=nx;playerRig.position.z=nz;}
+}
 for(let i=0;i<2;i++){
   const controller=renderer.xr.getController(i);state.controllers.push(controller);scene.add(controller);
   controller.addEventListener('connected',event=>{
     controller.userData.handedness=event.data.handedness;
-    if(event.data.handedness==='left'){state.leftController=controller;if(!controller.getObjectByName('fanman-bow')){const bow=makeBow(WEAPONS[state.weaponIndex],true);bow.name='fanman-bow';controller.add(bow);vrBowAttached=true;}}
+    if(event.data.handedness==='left'){state.leftController=controller;if(!controller.getObjectByName('fanman-bow')){const bow=makeBow(WEAPONS[state.weaponIndex],true);bow.name='fanman-bow';controller.add(bow);}}
     if(event.data.handedness==='right')state.rightController=controller;
   });
   controller.addEventListener('disconnected',()=>{if(state.leftController===controller)state.leftController=null;if(state.rightController===controller)state.rightController=null;});
-  controller.addEventListener('select',()=>{
-    const origin=new THREE.Vector3();const q=new THREE.Quaternion();controller.getWorldPosition(origin);controller.getWorldQuaternion(q);controllerRay.set(0,0,-1).applyQuaternion(q);
-    raycaster.set(origin,controllerRay);
-    const hit=raycaster.intersectObjects(vrTargets,false)[0];
-    if(hit&&hit.object.userData.action==='launch'){startWave();return;}
-    if(controller.userData.handedness==='right')startAimRay(controller);
-  });
+  controller.addEventListener('select',()=>interactArmory(controller));
+  controller.addEventListener('squeezestart',()=>startDrawing(controller));
+  controller.addEventListener('squeezeend',()=>{if(controller===state.rightController)releaseArrow();});
 }
 
 const vrButton=VRButton.createButton(renderer,{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
 vrButton.classList.add('VRButton');document.body.appendChild(vrButton);
 vrButton.style.display='none';
-renderer.xr.addEventListener('sessionstart',()=>{vrFrame.visible=true;vrLaunchMesh.visible=true;vrStatusMesh.visible=true;document.querySelector('#scene-hint').style.display='none';showToast('Aim with your right hand. Squeeze the trigger to loose.');});
-renderer.xr.addEventListener('sessionend',()=>{vrFrame.visible=false;vrLaunchMesh.visible=false;vrStatusMesh.visible=false;document.querySelector('#scene-hint').style.display='';});
+renderer.xr.addEventListener('sessionstart',()=>{document.body.classList.add('quest-session');showToast('Left stick moves. Hold right grip, pull back, release to shoot.');});
+renderer.xr.addEventListener('sessionend',()=>{document.body.classList.remove('quest-session');});
 if(navigator.xr?.isSessionSupported){navigator.xr.isSessionSupported('immersive-vr').then(supported=>{vrButton.style.display=supported?'':'none';}).catch(()=>{vrButton.style.display='none';});}
 
 let pointerLocked=false;
+document.body.classList.add('quest-only');
 canvas.addEventListener('click',event=>{
-  if(renderer.xr.isPresenting)return;
-  if(document.pointerLockElement!==canvas){canvas.requestPointerLock?.();}
-  const origin=new THREE.Vector3();camera.getWorldPosition(origin);
-  const direction=new THREE.Vector3();camera.getWorldDirection(direction);
-  fireArrow(origin,direction);
+  if(!renderer.xr.isPresenting)showToast('Fanman VR requires a Meta Quest headset.',true);
 });
 document.addEventListener('pointerlockchange',()=>{pointerLocked=document.pointerLockElement===canvas;document.querySelector('#scene-hint').innerHTML=pointerLocked?'<span class="hint-key">ESC</span><span>RELEASE MOUSE</span><b>·</b><span>CLICK TO SHOOT</span>':'<span class="hint-key">MOUSE</span><span>CLICK VIEW TO AIM</span><b>·</b><span>CLICK TO SHOOT</span><b>·</b><span>SPACE: NEXT WAVE</span>';});
 document.addEventListener('mousemove',event=>{if(!pointerLocked||renderer.xr.isPresenting)return;state.desktopYaw-=event.movementX*.0018;state.desktopPitch=THREE.MathUtils.clamp(state.desktopPitch-event.movementY*.0018,-.82,.55);playerRig.rotation.y=state.desktopYaw;camera.rotation.x=state.desktopPitch;});
@@ -491,7 +536,7 @@ document.querySelector('#help-button').addEventListener('click',()=>{ui.modalKic
 document.querySelector('#modal-close').addEventListener('click',()=>ui.modal.hidden=true);
 ui.modalOk.addEventListener('click',()=>{if(state.phase==='gameover')restart();else ui.modal.hidden=true;});
 ui.modal.addEventListener('pointerdown',event=>{if(event.target===ui.modal)ui.modal.hidden=true;});
-window.addEventListener('keydown',event=>{if(event.code==='Space'){event.preventDefault();startWave();}if(event.key==='Escape'&&!ui.modal.hidden)ui.modal.hidden=true;});
+window.addEventListener('keydown',event=>{if(event.key==='Escape'&&!ui.modal.hidden)ui.modal.hidden=true;});
 
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.65));renderer.setSize(innerWidth,innerHeight,false);}
 window.addEventListener('resize',resize);

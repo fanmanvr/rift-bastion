@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#153c43"/><stop offset="1" stop-color="#08151f"/></linearGradient><filter id="glow"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+  <rect width="64" height="64" rx="15" fill="url(#g)"/><rect x="1" y="1" width="62" height="62" rx="14" fill="none" stroke="#65f1d6" stroke-opacity=".55"/>
+  <path d="M17 42h9l5-20h-9zm13 0h9l6-27h-9z" fill="#65f1d6" filter="url(#glow)"/>
+</svg>

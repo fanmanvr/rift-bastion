@@ -2,6 +2,10 @@
 
 A tiny three.js tower defense game designed for desktop and Meta Quest Browser.
 
+## Play online
+
+Open <https://fanmanvr.github.io/rift-bastion/> in a desktop browser or in Meta Quest Browser.
+
 ## Play locally
 
 On Windows, run `./serve.ps1` from PowerShell, then open <http://localhost:5173>.
